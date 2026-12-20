@@ -1,7 +1,7 @@
 {
   "name": "@socialize/team-kit",
-  "version": "3.1.1",
-  "description": "The plumbing every Socialize project shares: WhatsApp Cloud, Telegram, the Telegram hub and HQ's questions to an app, the AI connection, the client brain, the client's Google reviews, Google index pings, email fates, the hiring brain, countries, visit source, phone, money, cron watching and Tap card payments.",
+  "version": "3.2.0",
+  "description": "The plumbing every Socialize project shares: WhatsApp Cloud, Telegram, the Telegram hub and HQ's questions to an app, the AI connection, the client brain, the client's Google reviews, Google index pings, email fates, the hiring brain, countries, visit source, phone, money, cron watching, Tap card payments, the login limiter and the new-device sign-in alert.",
   "license": "MIT",
   "type": "module",
   "packageManager": "pnpm@12.28.0",
@@ -28,11 +28,14 @@
     "./hiring": "./dist/hiring.js",
     "./countries": "./dist/countries.js",
     "./source": "./dist/source.js",
-    "./tap": "./dist/tap.js"
+    "./tap": "./dist/tap.js",
+    "./limit": "./dist/limit.js",
+    "./signin": "./dist/signin.js"
   },
   "files": [
     "dist",
-    "bin"
+    "bin",
+    "sql"
   ],
   "scripts": {
     "compile": "tsc",

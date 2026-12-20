@@ -41,3 +41,7 @@ export * as countries from "./countries.js";
 export * as source from "./source.js";
 /** Tap card payments: a hosted checkout, a saved card charged monthly, refunds, the webhook check (server only). */
 export * as tap from "./tap.js";
+/** How often a door may be tried: the login lockout, two-step codes, resets, public forms (server only; `sql/limit.sql`). */
+export * as limit from "./limit.js";
+/** A staff sign-in from a new device or country, told to the team (server only; `sql/sign-in.sql`). */
+export * as signin from "./signin.js";

@@ -571,6 +571,85 @@ form.set("source", JSON.stringify(visitSource("site-source")));
 sourceLabel({ utm_source: "ig", utm_medium: "paid", utm_campaign: "hiring-oct" }); // "Instagram ad · hiring oct"
 ```
 
+## Guarding the sign-in (v3.2.0)
+
+Two server-only modules for a login door. Both keep their state in the app's
+own Supabase and reach it over its REST door with the project's secret key
+(`sb_secret_…`, sent on the `apikey` header; a legacy `service_role` key is
+refused). Run [`sql/limit.sql`](sql/limit.sql) and
+[`sql/sign-in.sql`](sql/sign-in.sql) once, in a migration; both are safe to run
+again. Neither ever throws, and neither fails a sign-in because the database
+is away: `onError` hears it instead.
+
+**`/limit`** makes the wait grow with the tries. An account waits a minute
+after 5 tries in the hour, a quarter of an hour after 10 and an hour after 15
+(`LOGIN_STEPS`); an address gets looser steps (`ADDRESS_STEPS`: 20, 40, 60),
+since an office or a phone network puts many people behind one address.
+
+```ts
+import { callerIp, passedLogin, takeLogin, waitLabel } from "@socialize/team-kit/limit";
+
+const db = {
+  url: process.env.NEXT_PUBLIC_SUPABASE_URL!,
+  secretKey: process.env.SUPABASE_SECRET_KEY!,
+  onError: (door: string, error: string) => Sentry.captureMessage(`limit ${door}: ${error}`),
+};
+const attempt = { email, ip: callerIp(await headers()) };
+
+const verdict = await takeLogin(db, attempt);
+if (!verdict.allowed) {
+  return verdict.paused ? "Sign-in is paused for a moment." : `Too many tries. Try again ${waitLabel(verdict.waitSeconds)}.`;
+}
+const { error } = await supabase.auth.signInWithPassword({ email, password });
+if (!error) await passedLogin(db, attempt); // the account's count is wiped; the address gets back only this try
+```
+
+Every try is counted as it arrives, under a lock, so a thousand guesses fired
+at once queue and each sees the ones before it. A refused try is not counted,
+so waiting out the wait works. `passedLogin` never wipes the address's count:
+somebody holding one good account could otherwise clear it between guesses at
+others. The door stays open when the counter cannot be reached; pass
+`{ failClosed: true }` to refuse instead (`paused` is then set: say "paused",
+not "too many tries").
+
+Other doors use the same count: ``takeAttempt(db, `two-step:${user.id}`)`` and
+`clearAttempts` on success for a two-step code, `cap(20, 10)` for "20 tries in
+10 minutes" on a public form, `firstInStretch(db, bucket, 86_400)` for a
+warning told once a day. A nightly job calls `pruneAttempts(db)` (tries older
+than 48 hours).
+
+**`/signin`** tells the team when a staff account signs in from a device or a
+country it has never used. Each sign-in is noted in `sign_in_sightings`: the
+device and the country, never the address. An account's very first sign-in
+is not told, so the day an app takes this up, no account rings.
+
+```ts
+import { DEVICE_COOKIE, newDeviceId, seenFrom, watchSignIn } from "@socialize/team-kit/signin";
+import { notify } from "@socialize/team-kit/notify";
+
+// After a good password (and the two-step code, if the door has one):
+const jar = await cookies();
+const deviceId = jar.get(DEVICE_COOKIE.name)?.value ?? newDeviceId();
+jar.set(DEVICE_COOKIE.name, deviceId, DEVICE_COOKIE);
+
+after(async () => {
+  await watchSignIn(
+    db,
+    { userId: user.id, name: profile.name, email: user.email, role: profile.role, seen: seenFrom(requestHeaders), deviceId },
+    (event) => notify(hub, event),
+  );
+});
+// 🔐 Sam Example signed in from a new device
+//    🕒 When: 20 Dec 2026, 14:05 · 📍 From: Doha, QA · 203.0.113.7 · 📱 Device: Windows · Edge
+```
+
+The device cookie holds a long random id, kept in the table as a hash.
+Without it, the device's kind ("Windows · Chrome") stands in: a new kind of
+device is noticed, a second laptop of the same kind is not. The place comes
+from Vercel's `x-vercel-ip-country` and `x-vercel-ip-city` headers; off Vercel
+there is no country and only the device is watched. The alert goes to the
+team's room by default (`to: "client"` sends it to the client's own group).
+
 ## Keeping keys out of Sentry
 
 Some addresses are keys: a client's paper, a customer's tracker, an invite

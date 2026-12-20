@@ -48,6 +48,30 @@ Chapter 01 names the habits; these are the places that do not keep them.
 - **No test holds the "no install scripts" rule.** `panel-kit` has one
   (`test/package.test.ts`); this repo relies on the README and habit.
 
+- **`limit` and `signin` refuse a legacy `service_role` key.** Supabase's API
+  keys pages say how to send a secret key (the `apikey` header) and the pages
+  read for v3.2.0 do not confirm the headers a legacy JWT key needs on the
+  REST door, so the kit takes `sb_secret_…` keys only. Every house app holds
+  one today.
+- **A delete is not read back.** `clearAttempts` and `pruneAttempts` count
+  any 2xx answer as done; PostgREST answers a delete with no rows by default,
+  so a delete that matched nothing looks the same as one that removed rows.
+  Under the secret key no row rule can block it.
+- **`sign-in.sql` is in no app yet.** v3.2.0 shipped it with tests against a
+  stubbed database; `note_sign_in` has not run against a real one. The first
+  app that takes up `signin` proves it and records it here.
+- **`refund_attempt` is new.** The house apps that already count sign-in
+  tries hold `auth_attempts` and `take_attempt` but not `refund_attempt` until
+  they run `sql/limit.sql` again. Until then `passedLogin` reports the missing
+  function to `onError` and the address keeps the try (stricter, never looser).
+- **`signin` watches the device and the country, never the address.** A
+  sign-in from a new address on a known device in a known country is not
+  told. Without the device cookie, a second device of the same kind is not
+  told either. An account's first sign-in is never told.
+- **Off Vercel there is no country.** `seenFrom` reads Vercel's
+  `x-vercel-ip-country` and `x-vercel-ip-city`; `callerIp` trusts
+  `x-forwarded-for`, which only Vercel is documented to overwrite.
+
 ## Documentation
 
 - **No `CHANGELOG`.** What a version added lives in the tag's commit message

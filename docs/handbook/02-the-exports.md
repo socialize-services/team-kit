@@ -8,10 +8,11 @@ twin.
 The root import (`@socialize/team-kit`) re-exports every module below as a
 namespace (`whatsapp`, `telegram`, `phone`, `money`, `cron`, `sentry`,
 `changelog`, `notify`, `press`, `ask`, `ai`, `brain`, `reviews`, `scrub`,
-`search`, `mail`, `hiring`, `countries`, `source`, `tap`) plus the main config
-and result types. Two files are internal and have no subpath: `hq` (the shared
-HQ caller, chapter 03) and `signed` (the signature check behind `press` and
-`ask`).
+`search`, `mail`, `hiring`, `countries`, `source`, `tap`, `limit`, `signin`)
+plus the main config and result types. Three files are internal and have no
+subpath: `hq` (the shared HQ caller, chapter 03), `signed` (the signature
+check behind `press` and `ask`) and `rest` (the app's own Supabase over its
+REST door, behind `limit` and `signin`).
 
 ## Senders
 
@@ -160,6 +161,54 @@ for it (chapter 05).
   `ChargeStatus`.
 - A `Reference` carries `idempotent`: a repeat within 24 hours returns the
   first answer instead of charging twice.
+
+## Guarding the sign-in
+
+Both modules are server only and keep their state in the app's own Supabase
+([README](../../README.md#guarding-the-sign-in-v320)). They take a `DbConfig`
+(`url`, `secretKey`, `timeoutMs` 3 s, `onError(door, error)`): the key must be
+a secret key (`sb_secret_…`, sent on the `apikey` header alone); a legacy
+`service_role` key is refused (chapter 05). `onError` is told the door
+("login", "two-step", "sign-in", "prune"), never the bucket or the user.
+
+**`/limit`** (`sql/limit.sql`: the `auth_attempts` table, `take_attempt` and
+`refund_attempt`).
+- `takeAttempt(config, bucket, { steps?, windowMinutes?, failClosed? })`
+  judges and counts one try under a lock on the bucket and answers a
+  `Verdict`: `{ allowed: true }`, or `{ allowed: false, waitSeconds }`, with
+  `paused: true` when `failClosed` was asked and the counter could not be
+  reached. Open by default when it cannot be reached.
+- `takeLogin(config, { email, ip, door? })` counts the address with
+  `ADDRESS_STEPS` (20, 40, 60 tries: a minute, 15 minutes, an hour), then the
+  account with `LOGIN_STEPS` (5, 10, 15); a refused address never reaches the
+  account's count. `passedLogin` wipes the account's count and refunds one try
+  to the address (`refundAttempt`), never wiping it.
+- `takeAll` (several buckets in order, stopping at the first refusal),
+  `firstInStretch(config, bucket, seconds)` (true once a stretch),
+  `clearAttempts(config, bucket | buckets)`, `pruneAttempts(config, hours = 48)`
+  (never under 24), `cap(tries, minutes)`.
+- `callerIp(headers)` (Vercel's `x-forwarded-for`, which Vercel overwrites),
+  `addressKey(ip)` (IPv4 whole, IPv6 by its /64, `::ffff:` mapped to IPv4),
+  `loginBuckets(email, ip, door = "login")` (`login:ip:…`, `login:email:…`),
+  `waitLabel(seconds)`, `WINDOW_MINUTES` (60). Types `DbConfig`, `Step`,
+  `Verdict`, `TakeOptions`, `LoginTry`.
+
+**`/signin`** (`sql/sign-in.sql`: the `sign_in_sightings` table and
+`note_sign_in`).
+- `watchSignIn(config, input, send)` notes the sign-in and, when the account
+  has signed in before and the device or the country is new, hands
+  `signInEvent` to `send` (usually `notify`). A sender that throws or answers
+  `ok: false` is reported to `onError`; the call never throws.
+- `noteSighting(config, { userId, seen, deviceId? })` alone answers
+  `{ firstSeen, newDevice, newCountry }` under a lock on the user. The device
+  is filed as a hash of its cookie, or its kind without one; the address is
+  never stored.
+- `signInEvent(alert)` builds the card (`login.new_device`, to the team by
+  default; when, from, device, account, role).
+- `seenFrom(headers)` (address, user agent, Vercel's city and country),
+  `deviceOf(agent)` ("Windows · Edge"), `placeOf(seen)` ("Doha, QA"),
+  `DEVICE_COOKIE` (`device_id`, 400 days, http-only, secure, lax),
+  `newDeviceId()`. Types `Seen`, `Sighting`, `SignInAlert`, `WatchInput`.
 
 ## Watching and scrubbing
 
