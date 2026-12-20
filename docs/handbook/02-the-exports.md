@@ -8,10 +8,11 @@ twin.
 The root import (`@socialize/team-kit`) re-exports every module below as a
 namespace (`whatsapp`, `telegram`, `phone`, `money`, `cron`, `sentry`,
 `changelog`, `notify`, `press`, `ask`, `ai`, `brain`, `reviews`, `scrub`,
-`search`, `mail`, `hiring`, `countries`, `source`, `tap`) plus the main config
-and result types. Two files are internal and have no subpath: `hq` (the shared
-HQ caller, chapter 03) and `signed` (the signature check behind `press` and
-`ask`).
+`search`, `mail`, `hiring`, `countries`, `source`, `tap`, `limit`, `signin`)
+plus the main config and result types. Three files are internal and have no
+subpath: `hq` (the shared HQ caller, chapter 03), `signed` (the signature
+check behind `press` and `ask`) and `rest` (the app's own Supabase over its
+REST door, behind `limit` and `signin`).
 
 ## Senders
 
@@ -43,7 +44,10 @@ All use the app's hub key; chapter 03 has the URLs, timeouts and error shapes.
 
 **`/notify`** ([README: Telling HQ](../../README.md#telling-hq-the-telegram-hub)).
 - `notify(config, event)` tells HQ what happened; HQ's bot says it in our
-  team's topic and in the client's groups. Answers `{ ok, sent?, missing? }`.
+  team's topic and in the client's groups. Answers `{ ok, sent?, missing? }`;
+  a failure adds `unsure: true` when the line dropped or HQ's answer could
+  not be read, since the card may have gone out and a retry could say it
+  twice (`callHq`'s `markUnsure`).
 - An event carries: `to` (`team`, `client`, `both`), `key`, `stream` (`ops`,
   `money`, `hiring`), `scope` and `branch_only` (a group per branch), `title`,
   `subtitle`, `lines`, `context`, `status`, `details` (folded), `tags`, `link`,
@@ -113,7 +117,7 @@ All use the app's hub key; chapter 03 has the URLs, timeouts and error shapes.
 
 **`/phone`**: `COUNTRIES` (30 entries, Gulf first), `DEFAULT_COUNTRY` (`QA`),
 `digits(phone)` (digits only, what APIs want), `parse(phone)` (country and
-national part; the longest dial code wins), `format(phone)` (`+974 5036 8805`;
+national part; the longest dial code wins), `format(phone)` (`+974 5500 0000`;
 a Qatari eight-digit number reads as two fours), `whatsappLink(phone, text?)`.
 
 **`/money`**: `round2`, `formatQAR` (`QAR 1,250.00`), `formatAmount`
@@ -160,6 +164,68 @@ for it (chapter 05).
   `ChargeStatus`.
 - A `Reference` carries `idempotent`: a repeat within 24 hours returns the
   first answer instead of charging twice.
+
+## Guarding the sign-in
+
+Both modules are server only and keep their state in the app's own Supabase
+([README](../../README.md#guarding-the-sign-in-v320)). They take a `DbConfig`
+(`url`, `secretKey`, `timeoutMs` 3 s, `onError(door, error)`): the key must be
+a secret key (`sb_secret_…`, sent on the `apikey` header alone); a legacy
+`service_role` key is refused (chapter 05). `onError` is told the door
+("login", "two-step", "sign-in", "prune"), never the bucket or the user.
+
+**`/limit`** (`sql/limit.sql`: the `auth_attempts` table, `take_attempt` and
+`refund_attempt`).
+- `takeAttempt(config, bucket, { steps?, windowMinutes?, failClosed? })`
+  judges and counts one try under a lock on the bucket and answers a
+  `Verdict`: `{ allowed: true }`, or `{ allowed: false, waitSeconds }`, with
+  `paused: true` when `failClosed` was asked and the counter could not be
+  reached. Open by default when it cannot be reached.
+- `takeLogin(config, { email, ip, device?, door? })` counts the address with
+  `ADDRESS_STEPS` (20, 40, 60 tries: a minute, 15 minutes, an hour), then the
+  account with `LOGIN_STEPS` (5, 10, 15), or, when `device` is set, that
+  browser alone with the same steps; a refused address never reaches the
+  second count. `passedLogin` wipes the second count and refunds one try to
+  the address (`refundAttempt`), never wiping it.
+- `deviceToken(secret, email)` makes a browser's sealed cookie after a passed
+  sign-in (a random id and an HMAC-SHA256 seal over the email and the id; null
+  when the secret is under 32 characters); `trustedDevice(secret, email,
+  token)` gives the id back only when the seal is right for that email, else
+  null. `LOGIN_DEVICE_COOKIE` holds the cookie's name (`login_device`) and its
+  options (400 days, `httpOnly`, `secure`, `sameSite: "lax"`, path `/`).
+- `takeAll` (several buckets in order, stopping at the first refusal),
+  `firstInStretch(config, bucket, seconds)` (true once a stretch),
+  `clearAttempts(config, bucket | buckets)`, `pruneAttempts(config, hours = 48)`
+  (never under 24), `cap(tries, minutes)`.
+- `callerIp(headers)` (Vercel's `x-forwarded-for`, which Vercel overwrites),
+  `addressKey(ip)` (IPv4 whole, IPv6 by its /64, `::ffff:` mapped to IPv4),
+  `loginBuckets(attempt)` (`login:ip:…`, then `login:email:…` or
+  `login:device:…`), `waitLabel(seconds)`, `WINDOW_MINUTES` (60). Types
+  `DbConfig`, `Step`, `Verdict`, `TakeOptions`, `LoginTry`, `TrustedDevice`.
+
+**`/signin`** (`sql/sign-in.sql`: the `sign_in_sightings` table,
+`note_sign_in`, `told_sign_in` and `missed_sign_in`).
+- `watchSignIn(config, input, send)` notes the sign-in and, on the account's
+  first sign-in or when the device or the country is new, hands
+  `signInEvent` to `send` (usually `notify`), then marks the sighting told
+  (`told_sign_in`). `note_sign_in` takes the alert under the user's lock, so
+  of two sign-ins from somewhere new at the same moment only one sends a
+  card. A sender that answers `ok: false` or reached no room (`sent: 0`) is
+  reported to `onError` and the alert is handed back (`missed_sign_in`), so
+  the next sign-in from that device or country sends it. A sender that
+  throws or answers `unsure: true` may have sent the card, so the alert is
+  kept and only reported to `onError`. `ok: false, alerted: true` means the card went out but the mark did not
+  land; it is still never sent twice. The call never throws.
+- `noteSighting(config, { userId, seen, deviceId? })` alone answers
+  `{ firstSeen, newDevice, newCountry }` under a lock on the user. The device
+  is filed as a hash of its cookie, or its kind without one; the address is
+  never stored.
+- `signInEvent(alert)` builds the card (`login.new_device`, to the team by
+  default; when, from, device, account, role).
+- `seenFrom(headers)` (address, user agent, Vercel's city and country),
+  `deviceOf(agent)` ("Windows · Edge"), `placeOf(seen)` ("Doha, QA"),
+  `DEVICE_COOKIE` (`device_id`, 400 days, http-only, secure, lax),
+  `newDeviceId()`. Types `Seen`, `Sighting`, `SignInAlert`, `WatchInput`.
 
 ## Watching and scrubbing
 

@@ -30,8 +30,8 @@ export async function notify(config, event) {
     catch (error) {
         return { ok: false, error: errorText(error) };
     }
-    const body = await callHq(config.url ?? HUB_URL, config.key, { method: "POST", body: payload }, config.timeoutMs ?? 8000);
+    const body = await callHq(config.url ?? HUB_URL, config.key, { method: "POST", body: payload }, config.timeoutMs ?? 8000, true);
     if (!body.ok)
-        return { ok: false, error: body.error };
+        return { ok: false, error: body.error, ...(body.unsure ? { unsure: true } : {}) };
     return { ok: true, sent: body.sent ?? 0, missing: body.missing ?? [] };
 }

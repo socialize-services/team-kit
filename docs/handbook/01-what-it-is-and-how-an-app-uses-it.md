@@ -49,8 +49,8 @@ login. An app pins a tag in its own `package.json`:
 "@socialize/team-kit": "github:socializeqa/team-kit#v3.1.1"
 ```
 
-Add it with `pnpm add github:socializeqa/team-kit#vX.Y.Z` (every app except
-Elite Touch uses pnpm; Elite Touch uses npm). An app never tracks a branch: a
+Add it with `pnpm add github:socializeqa/team-kit#vX.Y.Z` (every app but
+one uses pnpm; that one uses npm). An app never tracks a branch: a
 tag is the contract, and a bump is a change the app's own gate checks.
 
 `dist/` is committed and is what an app runs: `package.json` points `main`,

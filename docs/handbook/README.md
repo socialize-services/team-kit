@@ -21,8 +21,8 @@ Read chapter 01 once. After that, each chapter stands alone.
 ## Who uses it
 
 Every app the house builds that sends a message, talks to HQ or files release
-notes: the Socialize panel, Elite Touch, Señorritas, X Capital, Inception
-Elite, Lucce and Tablista, and the owner's personal app. Each app pins a tag
+notes: the house's own panel, the client apps, the POS and the owner's
+personal app. Each app pins a tag
 in its own `package.json`. List the pins with a search for
 `@socialize/team-kit` in the apps' `package.json` files; this handbook keeps
 no copy of them, because a pin changes with every bump.

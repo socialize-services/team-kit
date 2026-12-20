@@ -41,6 +41,10 @@ export * as countries from "./countries.js";
 export * as source from "./source.js";
 /** Tap card payments: a hosted checkout, a saved card charged monthly, refunds, the webhook check (server only). */
 export * as tap from "./tap.js";
+/** How often a door may be tried: the login lockout, two-step codes, resets, public forms (server only; `sql/limit.sql`). */
+export * as limit from "./limit.js";
+/** A staff sign-in from a new device or country, told to the team (server only; `sql/sign-in.sql`). */
+export * as signin from "./signin.js";
 export type { WhatsAppConfig, SendResult, TemplateMessage } from "./whatsapp.js";
 export type { TelegramConfig, Post, TelegramResult } from "./telegram.js";
 export type { Country } from "./phone.js";
@@ -56,3 +60,5 @@ export type { ScrubRules } from "./scrub.js";
 export type { SearchConfig, PingAsk, PingResult, Pinged } from "./search.js";
 export type { MailConfig, MailEvent, MailFate, Fate, FatesResult } from "./mail.js";
 export type { TapConfig, TapCharge, TapRefund, TapResult, TapPost, SavedCard, Payer, Reference } from "./tap.js";
+export type { DbConfig, LoginTry, Step, Verdict, TakeOptions, TrustedDevice } from "./limit.js";
+export type { Seen, Sighting, SignInAlert, WatchInput } from "./signin.js";

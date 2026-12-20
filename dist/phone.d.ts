@@ -28,7 +28,7 @@ export declare function parse(phone: string): {
     country: Country;
     national: string;
 } | null;
-/** "+974 5036 8805" — how a number is written down for a human. */
+/** "+974 5500 0000" — how a number is written down for a human. */
 export declare function format(phone: string): string;
 /** A wa.me link, which needs bare digits. */
 export declare function whatsappLink(phone: string, text?: string): string;

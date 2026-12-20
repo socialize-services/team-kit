@@ -40,7 +40,7 @@ const line = {
 };
 
 // Business-initiated: an approved template, outside the 24-hour window.
-await whatsapp.sendTemplate(line, "+974 5036 8805", {
+await whatsapp.sendTemplate(line, "+974 5500 0000", {
   name: "doc_ready",
   body: ["Sara", "invoice INV-2026-014", "QAR 1,200, due 15 Aug"],
   urlSuffix: publicToken,
@@ -53,7 +53,7 @@ await telegram.send({ token: process.env.TELEGRAM_BOT_TOKEN! }, {
   lines: [{ label: "Invoice", value: "INV-2026-014" }],
 });
 
-phone.format("97450368805");   // "+974 5036 8805"
+phone.format("97455000000");   // "+974 5500 0000"
 money.qarInWords(1250);        // "Qatari Riyals One Thousand Two Hundred Fifty Only"
 money.qarInWordsAr(1250);      // "فقط ألف ومائتان وخمسون ريالاً قطرياً لا غير" (v2.9.0)
 ```
@@ -85,7 +85,7 @@ await notify({ key: process.env.SOCIALIZE_NOTIFY_KEY! }, {
 
 `notify` answers `{ ok, sent, missing }`: `sent` counts the rooms Telegram
 really took it in, and `missing` names each room that was not there or
-refused it ("Señorritas Tex Mex has no group for money"). HQ books every
+refused it ("Example Grill has no group for money"). HQ books every
 one of those as a failed message, so nothing is lost in silence.
 
 **A client's groups per stream.** A client can keep money and hiring (an
@@ -126,7 +126,7 @@ project's branches); the app names the branch an event belongs to with
   told to our team) and the event goes as if it had none, so nothing is
   lost. A branch with no group yet is named in `missing`.
 
-Señorritas Tex-Mex, with Al Sadd and West Bay:
+A restaurant, Example Grill, with branches in Al Sadd and West Bay:
 
 ```ts
 const hub = { key: process.env.SOCIALIZE_NOTIFY_KEY! };
@@ -156,8 +156,8 @@ await notify(hub, { to: "client", key: "digest.management", title: "Both branche
 await notify(hub, { to: "client", key: "broadcast.finished", title: "The October offer reached 1,240 guests" });
 ```
 
-`missing` then names a branch's group the way HQ says it ("Señorritas Tex
-Mex has no Al Sadd group for operations") and management's as "management
+`missing` then names a branch's group the way HQ says it ("Example Grill
+has no Al Sadd group for operations") and management's as "management
 group", so an app that falls back to WhatsApp when its floor did not hear
 can tell the two apart.
 
@@ -178,7 +178,7 @@ await notify(hub, {
   title: "New booking · West Bay",
   subtitle: "Table for 4, tonight at 20:30",
   lines: [
-    { icon: "👤", label: "Sara Al-Kuwari" },          // a label alone stands bold
+    { icon: "👤", label: "Sam Example" },             // a label alone stands bold
     { icon: "📞", value: "+974 5500 0000" },
     { icon: "👥", value: "4 guests · 🎂 birthday" },
     { icon: "💬", value: "“Window table if possible”" }, // in quotes: italics
@@ -199,7 +199,7 @@ which Telegram shows as
 🍽️ New booking · West Bay
 Table for 4, tonight at 20:30
 
-👤  Sara Al-Kuwari
+👤  Sam Example
 📞  +974 5500 0000
 👥  4 guests · 🎂 birthday
 💬  “Window table if possible”
@@ -210,7 +210,7 @@ Table for 4, tonight at 20:30
 ⏳  Waiting for approval
 ┃ 🧾 Guest history            (folded until tapped)
 ┃ • 12 Sep — 2 guests, arrived
-#SenorritasTexMex  #WestBay
+#ExampleGrill  #WestBay
 ```
 
 `tags` adds hashtags after the client's (the branch's own comes from
@@ -253,7 +253,7 @@ line of its timeline ("✅ Booking confirmed · Sam · 14:05").
 
 `claim: true` adds a **🙋 I'll handle it** button where the buttons go (the
 client's own group, the branch's when scoped). The first to press takes
-it: the card's status becomes "🙋 Dina is handling it · 18:02" and the
+it: the card's status becomes "🙋 Sam is handling it · 18:02" and the
 button comes down. HQ answers it itself; the app is not called.
 
 `escalate: { after_minutes }` (5 to 120, only with buttons or the claim)
@@ -463,8 +463,8 @@ import { pressReview, readReviews, monthlyScores } from "@socialize/team-kit/rev
 
 const key = process.env.SOCIALIZE_NOTIFY_KEY!;
 const { reviews = [] } = await readReviews({ key });
-await pressReview({ key }, { action: "save", id, reply, lesson: "Never call the brunch cheap", by: "Dina" });
-await pressReview({ key }, { action: "post", ids: [id], by: "Dina" }); // read back from Google before it says posted
+await pressReview({ key }, { action: "save", id, reply, lesson: "Never call the brunch cheap", by: "Sam" });
+await pressReview({ key }, { action: "post", ids: [id], by: "Sam" }); // read back from Google before it says posted
 const trend = monthlyScores(reviews.filter((r) => r.place === "West Bay"), 12);
 ```
 
@@ -570,6 +570,111 @@ rememberSource("site-source"); // on the landing page, in the browser
 form.set("source", JSON.stringify(visitSource("site-source")));
 sourceLabel({ utm_source: "ig", utm_medium: "paid", utm_campaign: "hiring-oct" }); // "Instagram ad · hiring oct"
 ```
+
+## Guarding the sign-in (v3.2.0)
+
+Two server-only modules for a login door. Both keep their state in the app's
+own Supabase and reach it over its REST door with the project's secret key
+(`sb_secret_…`, sent on the `apikey` header; a legacy `service_role` key is
+refused). Run [`sql/limit.sql`](sql/limit.sql) and
+[`sql/sign-in.sql`](sql/sign-in.sql) once, in a migration; both are safe to run
+again. Neither ever throws, and neither fails a sign-in because the database
+is away: `onError` hears it instead.
+
+**`/limit`** makes the wait grow with the tries. An account waits a minute
+after 5 tries in the hour, a quarter of an hour after 10 and an hour after 15
+(`LOGIN_STEPS`); an address gets looser steps (`ADDRESS_STEPS`: 20, 40, 60),
+since an office or a phone network puts many people behind one address.
+
+```ts
+import {
+  callerIp, deviceToken, LOGIN_DEVICE_COOKIE, passedLogin, takeLogin, trustedDevice, waitLabel,
+} from "@socialize/team-kit/limit";
+
+const db = {
+  url: process.env.NEXT_PUBLIC_SUPABASE_URL!,
+  secretKey: process.env.SUPABASE_SECRET_KEY!,
+  onError: (door: string, error: string) => Sentry.captureMessage(`limit ${door}: ${error}`),
+};
+const secret = process.env.LOGIN_DEVICE_SECRET!; // 32 characters or more, this app's own
+const jar = await cookies();
+const device = trustedDevice(secret, email, jar.get(LOGIN_DEVICE_COOKIE.name)?.value);
+const attempt = { email, ip: callerIp(await headers()), device };
+
+const verdict = await takeLogin(db, attempt);
+if (!verdict.allowed) {
+  return verdict.paused ? "Sign-in is paused for a moment." : `Too many tries. Try again ${waitLabel(verdict.waitSeconds)}.`;
+}
+const { error } = await supabase.auth.signInWithPassword({ email, password });
+if (!error) {
+  await passedLogin(db, attempt); // this browser's (or the account's) count is wiped; the address gets back only this try
+  const token = deviceToken(secret, email);
+  if (token) jar.set({ ...LOGIN_DEVICE_COOKIE, value: token });
+}
+```
+
+A browser that has signed in to the account carries a sealed cookie, and its
+tries are counted on their own. Somebody who knows a staff email can still
+fill the account's count by typing wrong passwords, but that only stops
+browsers that never signed in there, never the owner's own (OWASP's "device
+cookies"). The seal is bound to the email and made with the app's secret, so
+a cookie copied from another account or made up is ignored, and the browser
+gets a fresh one at every good sign-in. Set it after a password reset too:
+that is how an owner on a new browser gets past somebody guessing at their
+email. A browser keeps one such cookie, so of two accounts used in one
+browser only the last one signed in keeps the trust.
+
+Every try is counted as it arrives, under a lock, so a thousand guesses fired
+at once queue and each sees the ones before it. A refused try is not counted,
+so waiting out the wait works. `passedLogin` never wipes the address's count:
+somebody holding one good account could otherwise clear it between guesses at
+others. The door stays open when the counter cannot be reached; pass
+`{ failClosed: true }` to refuse instead (`paused` is then set: say "paused",
+not "too many tries").
+
+Other doors use the same count: ``takeAttempt(db, `two-step:${user.id}`)`` and
+`clearAttempts` on success for a two-step code, `cap(20, 10)` for "20 tries in
+10 minutes" on a public form, `firstInStretch(db, bucket, 86_400)` for a
+warning told once a day. A nightly job calls `pruneAttempts(db)` (tries older
+than 48 hours).
+
+**`/signin`** tells the team when a staff account signs in from a device or a
+country it has never used. Each sign-in is noted in `sign_in_sightings`: the
+device and the country, never the address. An account's first sign-in is
+told too, so a stolen password used first is not taken as "known"; the day an
+app takes this up, each account rings once. One card goes out per new device
+or country, even when two sign-ins arrive at the same
+moment. A card the hub refuses, or that no room heard, is handed back, and the
+next sign-in from that device or country sends it. A card that may have gone
+out (the line dropped before HQ answered) is never sent again: it goes to
+`onError` instead, so the team is never told the same thing twice.
+
+```ts
+import { DEVICE_COOKIE, newDeviceId, seenFrom, watchSignIn } from "@socialize/team-kit/signin";
+import { notify } from "@socialize/team-kit/notify";
+
+// After a good password (and the two-step code, if the door has one):
+const jar = await cookies();
+const deviceId = jar.get(DEVICE_COOKIE.name)?.value ?? newDeviceId();
+jar.set(DEVICE_COOKIE.name, deviceId, DEVICE_COOKIE);
+
+after(async () => {
+  await watchSignIn(
+    db,
+    { userId: user.id, name: profile.name, email: user.email, role: profile.role, seen: seenFrom(requestHeaders), deviceId },
+    (event) => notify(hub, event),
+  );
+});
+// 🔐 Sam Example signed in from a new device
+//    🕒 When: 20 Dec 2026, 14:05 · 📍 From: Doha, QA · 203.0.113.7 · 📱 Device: Windows · Edge
+```
+
+The device cookie holds a long random id, kept in the table as a hash.
+Without it, the device's kind ("Windows · Chrome") stands in: a new kind of
+device is noticed, a second laptop of the same kind is not. The place comes
+from Vercel's `x-vercel-ip-country` and `x-vercel-ip-city` headers; off Vercel
+there is no country and only the device is watched. The alert goes to the
+team's room by default (`to: "client"` sends it to the client's own group).
 
 ## Keeping keys out of Sentry
 

@@ -3,7 +3,7 @@
  *
  * A cron that stops firing is the quietest failure there is: nothing errors,
  * nothing 500s, the logs simply have one fewer line each night and nobody
- * reads logs for absences. A Señorritas autopost job sat switched off for
+ * reads logs for absences. A client's autopost job sat switched off for
  * seventeen days before anyone noticed.
  *
  * Healthchecks is the team's only cron watcher. Each check (its schedule and
