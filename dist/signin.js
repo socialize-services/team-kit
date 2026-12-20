@@ -8,8 +8,9 @@
  * itself. The note, the "have we seen this before?" answer and the taking
  * of the alert are one call (`note_sign_in`) under a lock on the user, so two
  * sign-ins from somewhere new at the same moment send one card, never two.
- * An account's very first sign-in is not told: otherwise the day an app
- * takes this up, every account would ring. A card that does not go out is
+ * An account's first sign-in is told too, so a stolen password used before
+ * the owner's own first sign-in does not slip in as "known": the day an app
+ * takes this up, each account rings once. A card that does not go out is
  * handed back (`missed_sign_in`), and the next sign-in from that device or
  * country sends it.
  *
@@ -152,14 +153,14 @@ function whenOf(at, timeZone) {
 }
 /** The card for a sign-in from somewhere new, ready for `notify` or the app's own sender. */
 export function signInEvent(input) {
-    const { newDevice, newCountry } = input.sighting;
-    const what = newDevice && newCountry ? "a new device and country" : newCountry ? "a new country" : "a new device";
+    const { firstSeen, newDevice, newCountry } = input.sighting;
+    const what = newDevice && newCountry ? "from a new device and country" : newCountry ? "from a new country" : "from a new device";
     const place = placeOf(input.seen);
     return {
         to: input.to ?? "team",
         key: "login.new_device",
         emoji: "🔐",
-        title: `${input.name} signed in from ${what}`,
+        title: firstSeen ? `${input.name} signed in for the first time on record` : `${input.name} signed in ${what}`,
         subtitle: "If it was not them, change their password and sign them out everywhere.",
         lines: [
             { icon: "🕒", label: "When", value: whenOf(input.at ?? new Date(), input.timeZone ?? "Asia/Qatar") },
@@ -173,8 +174,8 @@ export function signInEvent(input) {
     };
 }
 /**
- * Notes a sign-in and, when the device or the country is new for a known
- * account, sends the card through `send`: the kit's `notify`, or HQ's own
+ * Notes a sign-in and, on the account's first sign-in or from a device or a
+ * country new to it, sends the card through `send`: the kit's `notify`, or HQ's own
  * sender inside HQ. A card is never sent twice. One the sender refuses
  * (`ok: false`), throws on, or that reached no room (`sent: 0`) is handed
  * back, and the next sign-in from that device or country sends it. Call it
@@ -194,7 +195,7 @@ export async function watchSignIn(config, input, send) {
     if (!noted.ok)
         return { ok: false, alerted: false, error: noted.error };
     const { sighting } = noted;
-    if (sighting.firstSeen || !(sighting.newDevice || sighting.newCountry))
+    if (!(sighting.firstSeen || sighting.newDevice || sighting.newCountry))
         return { ok: true, alerted: false, sighting };
     const place = JSON.stringify(sightingArgs(input).place);
     const failed = await sendCard(send, signInEvent({ ...input, sighting }));

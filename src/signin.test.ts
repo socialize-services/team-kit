@@ -130,6 +130,15 @@ describe("signInEvent", () => {
     expect(event.lines?.[2]?.value).toBe("Unknown device");
     expect(event.lines).toHaveLength(3);
   });
+
+  it("names an account's first sign-in", () => {
+    const event = signInEvent({
+      name: "Sam Example",
+      seen,
+      sighting: { firstSeen: true, newDevice: false, newCountry: false },
+    });
+    expect(event.title).toBe("Sam Example signed in for the first time on record");
+  });
 });
 
 describe("watchSignIn", () => {
@@ -231,14 +240,19 @@ describe("watchSignIn", () => {
     expect(bodyOf(fetch, 1).url).toBe("https://example.supabase.co/rest/v1/rpc/told_sign_in");
   });
 
-  it("stays quiet on an account's first sign-in and on a known device and country", async () => {
+  it("tells an account's first sign-in, so a thief who signs in first is seen", async () => {
+    const fetch = database([{ first_seen: true, new_device: false, new_country: false }]);
     const send = vi.fn(async () => ({ ok: true }));
-    const first = answering([{ first_seen: true, new_device: false, new_country: false }]);
-    expect(await watchSignIn(db, input, send)).toMatchObject({ ok: true, alerted: false });
+    expect(await watchSignIn(db, input, send)).toMatchObject({ ok: true, alerted: true });
+    expect((send.mock.calls[0] as unknown as [{ title: string }])[0].title).toBe("Sam Example signed in for the first time on record");
+    expect(bodyOf(fetch, 1).url).toBe("https://example.supabase.co/rest/v1/rpc/told_sign_in");
+  });
+
+  it("stays quiet on a known device and country", async () => {
+    const send = vi.fn(async () => ({ ok: true }));
     const known = answering([{ first_seen: false, new_device: false, new_country: false }]);
     expect(await watchSignIn(db, input, send)).toMatchObject({ ok: true, alerted: false });
     expect(send).not.toHaveBeenCalled();
-    expect(first).toHaveBeenCalledOnce();
     expect(known).toHaveBeenCalledOnce();
   });
 

@@ -15,7 +15,7 @@ create table if not exists public.sign_in_sightings (
   first_at   timestamptz not null default now(),
   last_at    timestamptz not null default now(),
   seen       integer not null default 1,
-  -- 'told': the team knows this device and country, or neither was new.
+  -- 'told': the team knows this device and country.
   -- 'sending': this row's card is on its way, or went out unconfirmed; it is
   -- never sent again. 'owed': its card did not go out, and the next sign-in
   -- from here sends it.
@@ -30,6 +30,8 @@ revoke all on table public.sign_in_sightings from anon, authenticated;
 -- its device or country is new for an account seen before. New means the
 -- team has not been told of it and no card about it is on its way: the
 -- sign-in that is told so takes the alert ('sending') and sends the one card.
+-- An account's first sign-in takes it too, so a stolen password used before
+-- the owner's own first sign-in is still told.
 -- Under a lock on the user, so two sign-ins at the same moment cannot both
 -- take it. A sign-in with no country never counts as a new country.
 create or replace function public.note_sign_in(
@@ -73,7 +75,7 @@ begin
   end if;
 
   v_alert := case
-    when not v_known or (v_device and v_place) then 'told'
+    when v_device and v_place then 'told'
     when not (v_device_held and v_place_held) then 'sending'
     else 'owed' -- another sign-in's card is on its way
   end;

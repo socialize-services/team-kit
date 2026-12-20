@@ -8,8 +8,9 @@
  * itself. The note, the "have we seen this before?" answer and the taking
  * of the alert are one call (`note_sign_in`) under a lock on the user, so two
  * sign-ins from somewhere new at the same moment send one card, never two.
- * An account's very first sign-in is not told: otherwise the day an app
- * takes this up, every account would ring. A card that does not go out is
+ * An account's first sign-in is told too, so a stolen password used before
+ * the owner's own first sign-in does not slip in as "known": the day an app
+ * takes this up, each account rings once. A card that does not go out is
  * handed back (`missed_sign_in`), and the next sign-in from that device or
  * country sends it.
  *
@@ -39,7 +40,7 @@ export interface Seen {
  * sighting that says new holds the alert, and its caller sends the card.
  */
 export interface Sighting {
-    /** The account's first sign-in since the watch began: not told. */
+    /** The account's first sign-in since the watch began: told like a new device. */
     firstSeen: boolean;
     newDevice: boolean;
     newCountry: boolean;
@@ -114,8 +115,8 @@ export interface WatchInput extends Omit<SignInAlert, "sighting" | "userId"> {
     deviceId?: string;
 }
 /**
- * Notes a sign-in and, when the device or the country is new for a known
- * account, sends the card through `send`: the kit's `notify`, or HQ's own
+ * Notes a sign-in and, on the account's first sign-in or from a device or a
+ * country new to it, sends the card through `send`: the kit's `notify`, or HQ's own
  * sender inside HQ. A card is never sent twice. One the sender refuses
  * (`ok: false`), throws on, or that reached no room (`sent: 0`) is handed
  * back, and the next sign-in from that device or country sends it. Call it

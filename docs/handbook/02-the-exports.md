@@ -202,8 +202,8 @@ a secret key (`sb_secret_…`, sent on the `apikey` header alone); a legacy
 
 **`/signin`** (`sql/sign-in.sql`: the `sign_in_sightings` table,
 `note_sign_in`, `told_sign_in` and `missed_sign_in`).
-- `watchSignIn(config, input, send)` notes the sign-in and, when the account
-  has signed in before and the device or the country is new, hands
+- `watchSignIn(config, input, send)` notes the sign-in and, on the account's
+  first sign-in or when the device or the country is new, hands
   `signInEvent` to `send` (usually `notify`), then marks the sighting told
   (`told_sign_in`). `note_sign_in` takes the alert under the user's lock, so
   of two sign-ins from somewhere new at the same moment only one sends a

@@ -58,7 +58,7 @@ Chapter 01 names the habits; these are the places that do not keep them.
   so a delete that matched nothing looks the same as one that removed rows.
   Under the secret key no row rule can block it.
 - **`sign-in.sql` is in no app yet.** Before v3.2.0 shipped, it ran on an
-  in-memory Postgres 19 (PGlite 0.6.3), 34 checks: first sign-in, new
+  in-memory Postgres 19 (PGlite 0.6.3), 38 checks: first sign-in told, new
   device, new country, a second sign-in at the same moment kept quiet, a card
   that failed, was handed back and rang again, a card marked told never sent
   again, and only `service_role` able to call the three functions. It has not
@@ -71,7 +71,7 @@ Chapter 01 names the habits; these are the places that do not keep them.
 - **`signin` watches the device and the country, never the address.** A
   sign-in from a new address on a known device in a known country is not
   told. Without the device cookie, a second device of the same kind is not
-  told either. An account's first sign-in is never told. A card is never
+  told either. A card is never
   sent twice. It is lost only when the server stops between taking the alert
   and sending the card, or when a failed card cannot be handed back; that
   sighting then stays `sending` and does not ring again.

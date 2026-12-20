@@ -640,9 +640,10 @@ than 48 hours).
 
 **`/signin`** tells the team when a staff account signs in from a device or a
 country it has never used. Each sign-in is noted in `sign_in_sightings`: the
-device and the country, never the address. An account's very first sign-in
-is not told, so the day an app takes this up, no account rings. One card
-goes out per new device or country, even when two sign-ins arrive at the same
+device and the country, never the address. An account's first sign-in is
+told too, so a stolen password used first is not taken as "known"; the day an
+app takes this up, each account rings once. One card goes out per new device
+or country, even when two sign-ins arrive at the same
 moment. A card that does not reach the team (the hub is down, or no room heard
 it) is handed back, and the next sign-in from that device or country sends it.
 
