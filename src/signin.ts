@@ -8,7 +8,10 @@
  * itself. The note and the "have we seen this before?" answer are one call
  * (`note_sign_in`) under a lock on the user, so two sign-ins at the same
  * moment cannot both be first. An account's very first sign-in is not told:
- * otherwise the day an app takes this up, every account would ring.
+ * otherwise the day an app takes this up, every account would ring. A
+ * sighting is marked told (`told_sign_in`) only once its card is out, so an
+ * alert that did not reach the team rings again at the next sign-in from that
+ * device or country: two cards are better than none.
  *
  * A device is known by a long random id in its own cookie (`DEVICE_COOKIE`,
  * `newDeviceId`), kept as a hash. Without one, the device's kind ("Windows ·
@@ -137,24 +140,30 @@ function sightingOf(body: unknown): Sighting | null {
   return { firstSeen: first_seen, newDevice: new_device, newCountry: new_country };
 }
 
+type SightingInput = { userId: string; seen: Seen; deviceId?: string };
+
+/** Who, which device and which country, as both database functions take them. */
+function sightingArgs(input: SightingInput) {
+  const device = deviceOf(input.seen.agent);
+  return {
+    device,
+    place: { p_user: input.userId, p_device_key: deviceKey(input.deviceId, device), p_country: input.seen.country?.trim() ?? "" },
+  };
+}
+
 /**
  * Notes one sign-in and says whether its device or country is new for the
  * account. Never throws.
  */
 export async function noteSighting(
   config: DbConfig,
-  input: { userId: string; seen: Seen; deviceId?: string },
+  input: SightingInput,
 ): Promise<{ ok: true; sighting: Sighting } | { ok: false; error: string }> {
   if (!input.userId?.trim()) return { ok: false, error: "No user to note the sign-in for." };
-  const device = deviceOf(input.seen.agent);
+  const { device, place } = sightingArgs(input);
   const answer = await callRest(config, "rpc/note_sign_in", {
     method: "POST",
-    body: JSON.stringify({
-      p_user: input.userId,
-      p_device_key: deviceKey(input.deviceId, device),
-      p_device: device,
-      p_country: input.seen.country?.trim() ?? "",
-    }),
+    body: JSON.stringify({ ...place, p_device: device }),
   });
   const sighting = answer.ok ? sightingOf(answer.body) : null;
   if (sighting) return { ok: true, sighting };
@@ -220,8 +229,13 @@ export interface WatchInput extends Omit<SignInAlert, "sighting" | "userId"> {
 /**
  * Notes a sign-in and, when the device or the country is new for a known
  * account, sends the card through `send`: the kit's `notify`, or HQ's own
- * sender inside HQ. Call it after the sign-in has succeeded, off the
- * answer's path (`after()` in Next.js). Never throws.
+ * sender inside HQ. Once the card is out the sighting is marked told; a card
+ * that fails is not marked, and the next sign-in from there sends it again.
+ * Call it after the sign-in has succeeded, off the answer's path (`after()`
+ * in Next.js). Never throws.
+ *
+ * `ok: false, alerted: true` means the card went out but could not be marked
+ * told, so the next sign-in from there may send it twice.
  *
  * ```ts
  * after(() => watchSignIn(db, { userId, name, email, seen: seenFrom(await headers()), deviceId },
@@ -246,7 +260,16 @@ export async function watchSignIn(
   } catch (caught) {
     error = errorText(caught);
   }
-  if (error === undefined) return { ok: true, alerted: true, sighting };
-  tell(config, "sign-in", error);
-  return { ok: false, alerted: false, sighting, error };
+  if (error !== undefined) {
+    tell(config, "sign-in", error);
+    return { ok: false, alerted: false, sighting, error };
+  }
+  const told = await callRest(config, "rpc/told_sign_in", {
+    method: "POST",
+    body: JSON.stringify(sightingArgs(input).place),
+  });
+  if (told.ok && told.body === true) return { ok: true, alerted: true, sighting };
+  const missed = told.ok ? "told_sign_in found no sighting to mark." : told.error;
+  tell(config, "sign-in", missed);
+  return { ok: false, alerted: true, sighting, error: missed };
 }

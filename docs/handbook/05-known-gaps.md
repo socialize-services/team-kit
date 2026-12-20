@@ -57,9 +57,12 @@ Chapter 01 names the habits; these are the places that do not keep them.
   any 2xx answer as done; PostgREST answers a delete with no rows by default,
   so a delete that matched nothing looks the same as one that removed rows.
   Under the secret key no row rule can block it.
-- **`sign-in.sql` is in no app yet.** v3.2.0 shipped it with tests against a
-  stubbed database; `note_sign_in` has not run against a real one. The first
-  app that takes up `signin` proves it and records it here.
+- **`sign-in.sql` is in no app yet.** Before v3.2.0 shipped, it ran on an
+  in-memory Postgres 19 (PGlite 0.6.3): first sign-in, new device, new
+  country, a card that failed and rang again, `told_sign_in`, and only
+  `service_role` able to call either function. It has not run on a Supabase
+  project. The first app that takes up `signin` proves it there and records
+  it here.
 - **`refund_attempt` is new.** The house apps that already count sign-in
   tries hold `auth_attempts` and `take_attempt` but not `refund_attempt` until
   they run `sql/limit.sql` again. Until then `passedLogin` reports the missing
@@ -67,7 +70,10 @@ Chapter 01 names the habits; these are the places that do not keep them.
 - **`signin` watches the device and the country, never the address.** A
   sign-in from a new address on a known device in a known country is not
   told. Without the device cookie, a second device of the same kind is not
-  told either. An account's first sign-in is never told.
+  told either. An account's first sign-in is never told. A card that fails
+  is sent again at the next sign-in from that device or country, and two
+  sign-ins from somewhere new at the same moment can both send it: a second
+  card is the price of never losing one.
 - **Off Vercel there is no country.** `seenFrom` reads Vercel's
   `x-vercel-ip-country` and `x-vercel-ip-city`; `callerIp` trusts
   `x-forwarded-for`, which only Vercel is documented to overwrite.

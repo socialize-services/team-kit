@@ -193,12 +193,15 @@ a secret key (`sb_secret_…`, sent on the `apikey` header alone); a legacy
   `waitLabel(seconds)`, `WINDOW_MINUTES` (60). Types `DbConfig`, `Step`,
   `Verdict`, `TakeOptions`, `LoginTry`.
 
-**`/signin`** (`sql/sign-in.sql`: the `sign_in_sightings` table and
-`note_sign_in`).
+**`/signin`** (`sql/sign-in.sql`: the `sign_in_sightings` table,
+`note_sign_in` and `told_sign_in`).
 - `watchSignIn(config, input, send)` notes the sign-in and, when the account
   has signed in before and the device or the country is new, hands
-  `signInEvent` to `send` (usually `notify`). A sender that throws or answers
-  `ok: false` is reported to `onError`; the call never throws.
+  `signInEvent` to `send` (usually `notify`), then marks the sighting told
+  (`told_sign_in`). A sender that throws or answers `ok: false` is reported
+  to `onError` and nothing is marked, so the next sign-in from that device or
+  country sends the card again. `ok: false, alerted: true` means the card
+  went out but the mark did not land. The call never throws.
 - `noteSighting(config, { userId, seen, deviceId? })` alone answers
   `{ firstSeen, newDevice, newCountry }` under a lock on the user. The device
   is filed as a hash of its cookie, or its kind without one; the address is

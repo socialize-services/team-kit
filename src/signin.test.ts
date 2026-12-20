@@ -133,28 +133,79 @@ describe("signInEvent", () => {
 });
 
 describe("watchSignIn", () => {
-  const input = { userId: "user-1", name: "Sam Example", seen };
+  const input = { userId: "user-1", name: "Sam Example", seen, deviceId: "device-1" };
+  const newDevice = [{ first_seen: false, new_device: true, new_country: false }];
 
-  it("sends the card when a known account signs in from a new device", async () => {
-    answering([{ first_seen: false, new_device: true, new_country: false }]);
+  /** note_sign_in answers `rows`; told_sign_in answers `told`. */
+  function database(rows: unknown, told: Response | (() => Response) = () => new Response("true", { status: 200 })) {
+    const fetch = vi.fn(async (url: URL | string) => {
+      if (String(url).endsWith("/rpc/told_sign_in")) return typeof told === "function" ? told() : told;
+      return new Response(JSON.stringify(rows), { status: 200 });
+    });
+    vi.stubGlobal("fetch", fetch);
+    return fetch;
+  }
+
+  function bodyOf(fetch: ReturnType<typeof database>, call: number) {
+    const [url, init] = fetch.mock.calls[call] as unknown as [URL, RequestInit];
+    return { url: String(url), body: JSON.parse(String(init.body)) as Record<string, unknown> };
+  }
+
+  it("sends the card when a known account signs in from a new device, then marks it told", async () => {
+    const fetch = database(newDevice);
     const send = vi.fn(async () => ({ ok: true }));
     const result = await watchSignIn(db, input, send);
     expect(result).toMatchObject({ ok: true, alerted: true });
     expect(send).toHaveBeenCalledOnce();
     expect((send.mock.calls[0] as unknown as [{ title: string }])[0].title).toBe("Sam Example signed in from a new device");
+
+    expect(fetch).toHaveBeenCalledTimes(2);
+    const noted = bodyOf(fetch, 0);
+    const told = bodyOf(fetch, 1);
+    expect(told.url).toBe("https://example.supabase.co/rest/v1/rpc/told_sign_in");
+    expect(told.body).toEqual({ p_user: "user-1", p_device_key: noted.body.p_device_key, p_country: "BR" });
+    expect(String(noted.body.p_device_key)).toMatch(/^id:[0-9a-f]{40}$/);
+  });
+
+  it("leaves the alert unmarked when the card does not go out, so the next sign-in sends it again", async () => {
+    const fetch = database(newDevice);
+    const result = await watchSignIn(db, input, async () => ({ ok: false, error: "no room" }));
+    expect(result).toMatchObject({ ok: false, alerted: false, error: "no room" });
+    expect(fetch).toHaveBeenCalledOnce();
+  });
+
+  it("says so when the card went out but could not be marked told", async () => {
+    const onError = vi.fn();
+    const send = async () => ({ ok: true });
+    database(newDevice, () => new Response("false", { status: 200 }));
+    expect(await watchSignIn({ ...db, onError }, input, send)).toMatchObject({
+      ok: false,
+      alerted: true,
+      error: "told_sign_in found no sighting to mark.",
+    });
+    database(newDevice, () => new Response(JSON.stringify({ message: "function not found" }), { status: 404 }));
+    expect(await watchSignIn({ ...db, onError }, input, send)).toMatchObject({
+      ok: false,
+      alerted: true,
+      error: "Supabase answered 404: function not found",
+    });
+    expect(onError).toHaveBeenCalledTimes(2);
+    expect(onError).toHaveBeenCalledWith("sign-in", "told_sign_in found no sighting to mark.");
   });
 
   it("stays quiet on an account's first sign-in and on a known device and country", async () => {
     const send = vi.fn(async () => ({ ok: true }));
-    answering([{ first_seen: true, new_device: false, new_country: false }]);
+    const first = answering([{ first_seen: true, new_device: false, new_country: false }]);
     expect(await watchSignIn(db, input, send)).toMatchObject({ ok: true, alerted: false });
-    answering([{ first_seen: false, new_device: false, new_country: false }]);
+    const known = answering([{ first_seen: false, new_device: false, new_country: false }]);
     expect(await watchSignIn(db, input, send)).toMatchObject({ ok: true, alerted: false });
     expect(send).not.toHaveBeenCalled();
+    expect(first).toHaveBeenCalledOnce();
+    expect(known).toHaveBeenCalledOnce();
   });
 
   it("never throws when the sender throws or says no, and tells onError", async () => {
-    answering([{ first_seen: false, new_device: false, new_country: true }]);
+    database([{ first_seen: false, new_device: false, new_country: true }]);
     const onError = vi.fn();
     const thrown = await watchSignIn({ ...db, onError }, input, async () => { throw new Error("hub down"); });
     expect(thrown).toMatchObject({ ok: false, alerted: false, error: "hub down" });
