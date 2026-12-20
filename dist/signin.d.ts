@@ -5,13 +5,13 @@
  *
  * Each sign-in is noted in the app's own Supabase, in `sign_in_sightings`
  * (`sql/sign-in.sql`): which device and which country, never the address
- * itself. The note and the "have we seen this before?" answer are one call
- * (`note_sign_in`) under a lock on the user, so two sign-ins at the same
- * moment cannot both be first. An account's very first sign-in is not told:
- * otherwise the day an app takes this up, every account would ring. A
- * sighting is marked told (`told_sign_in`) only once its card is out, so an
- * alert that did not reach the team rings again at the next sign-in from that
- * device or country: two cards are better than none.
+ * itself. The note, the "have we seen this before?" answer and the taking
+ * of the alert are one call (`note_sign_in`) under a lock on the user, so two
+ * sign-ins from somewhere new at the same moment send one card, never two.
+ * An account's very first sign-in is not told: otherwise the day an app
+ * takes this up, every account would ring. A card that does not go out is
+ * handed back (`missed_sign_in`), and the next sign-in from that device or
+ * country sends it.
  *
  * A device is known by a long random id in its own cookie (`DEVICE_COOKIE`,
  * `newDeviceId`), kept as a hash. Without one, the device's kind ("Windows ·
@@ -33,7 +33,11 @@ export interface Seen {
     /** Two letters, ISO 3166-1. */
     country: string | null;
 }
-/** What `note_sign_in` said about this sign-in. */
+/**
+ * What `note_sign_in` said about this sign-in. New means the team has not
+ * been told of it and no other sign-in's card about it is on its way: a
+ * sighting that says new holds the alert, and its caller sends the card.
+ */
 export interface Sighting {
     /** The account's first sign-in since the watch began: not told. */
     firstSeen: boolean;
@@ -72,7 +76,9 @@ type SightingInput = {
 };
 /**
  * Notes one sign-in and says whether its device or country is new for the
- * account. Never throws.
+ * account. A sighting that says new holds the alert: send its card, then
+ * `told_sign_in`, or `missed_sign_in` when it did not go out (`watchSignIn`
+ * does all three). Never throws.
  */
 export declare function noteSighting(config: DbConfig, input: SightingInput): Promise<{
     ok: true;
@@ -110,13 +116,14 @@ export interface WatchInput extends Omit<SignInAlert, "sighting" | "userId"> {
 /**
  * Notes a sign-in and, when the device or the country is new for a known
  * account, sends the card through `send`: the kit's `notify`, or HQ's own
- * sender inside HQ. Once the card is out the sighting is marked told; a card
- * that fails is not marked, and the next sign-in from there sends it again.
- * Call it after the sign-in has succeeded, off the answer's path (`after()`
- * in Next.js). Never throws.
+ * sender inside HQ. A card is never sent twice. One the sender refuses
+ * (`ok: false`), throws on, or that reached no room (`sent: 0`) is handed
+ * back, and the next sign-in from that device or country sends it. Call it
+ * after the sign-in has succeeded, off the answer's path (`after()` in
+ * Next.js). Never throws.
  *
  * `ok: false, alerted: true` means the card went out but could not be marked
- * told, so the next sign-in from there may send it twice.
+ * told; it is still never sent again.
  *
  * ```ts
  * after(() => watchSignIn(db, { userId, name, email, seen: seenFrom(await headers()), deviceId },

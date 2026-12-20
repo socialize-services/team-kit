@@ -5,13 +5,13 @@
  *
  * Each sign-in is noted in the app's own Supabase, in `sign_in_sightings`
  * (`sql/sign-in.sql`): which device and which country, never the address
- * itself. The note and the "have we seen this before?" answer are one call
- * (`note_sign_in`) under a lock on the user, so two sign-ins at the same
- * moment cannot both be first. An account's very first sign-in is not told:
- * otherwise the day an app takes this up, every account would ring. A
- * sighting is marked told (`told_sign_in`) only once its card is out, so an
- * alert that did not reach the team rings again at the next sign-in from that
- * device or country: two cards are better than none.
+ * itself. The note, the "have we seen this before?" answer and the taking
+ * of the alert are one call (`note_sign_in`) under a lock on the user, so two
+ * sign-ins from somewhere new at the same moment send one card, never two.
+ * An account's very first sign-in is not told: otherwise the day an app
+ * takes this up, every account would ring. A card that does not go out is
+ * handed back (`missed_sign_in`), and the next sign-in from that device or
+ * country sends it.
  *
  * A device is known by a long random id in its own cookie (`DEVICE_COOKIE`,
  * `newDeviceId`), kept as a hash. Without one, the device's kind ("Windows ·
@@ -123,7 +123,9 @@ function sightingArgs(input) {
 }
 /**
  * Notes one sign-in and says whether its device or country is new for the
- * account. Never throws.
+ * account. A sighting that says new holds the alert: send its card, then
+ * `told_sign_in`, or `missed_sign_in` when it did not go out (`watchSignIn`
+ * does all three). Never throws.
  */
 export async function noteSighting(config, input) {
     if (!input.userId?.trim())
@@ -173,13 +175,14 @@ export function signInEvent(input) {
 /**
  * Notes a sign-in and, when the device or the country is new for a known
  * account, sends the card through `send`: the kit's `notify`, or HQ's own
- * sender inside HQ. Once the card is out the sighting is marked told; a card
- * that fails is not marked, and the next sign-in from there sends it again.
- * Call it after the sign-in has succeeded, off the answer's path (`after()`
- * in Next.js). Never throws.
+ * sender inside HQ. A card is never sent twice. One the sender refuses
+ * (`ok: false`), throws on, or that reached no room (`sent: 0`) is handed
+ * back, and the next sign-in from that device or country sends it. Call it
+ * after the sign-in has succeeded, off the answer's path (`after()` in
+ * Next.js). Never throws.
  *
  * `ok: false, alerted: true` means the card went out but could not be marked
- * told, so the next sign-in from there may send it twice.
+ * told; it is still never sent again.
  *
  * ```ts
  * after(() => watchSignIn(db, { userId, name, email, seen: seenFrom(await headers()), deviceId },
@@ -193,27 +196,39 @@ export async function watchSignIn(config, input, send) {
     const { sighting } = noted;
     if (sighting.firstSeen || !(sighting.newDevice || sighting.newCountry))
         return { ok: true, alerted: false, sighting };
-    let error;
+    const place = JSON.stringify(sightingArgs(input).place);
+    const failed = await sendCard(send, signInEvent({ ...input, sighting }));
+    if (failed === undefined) {
+        const told = await callRest(config, "rpc/told_sign_in", { method: "POST", body: place });
+        if (told.ok && told.body === true)
+            return { ok: true, alerted: true, sighting };
+        const error = told.ok ? "told_sign_in found no sighting to mark." : told.error;
+        tell(config, "sign-in", error);
+        return { ok: false, alerted: true, sighting, error };
+    }
+    const missed = await callRest(config, "rpc/missed_sign_in", { method: "POST", body: place });
+    const kept = missed.ok && missed.body === true;
+    const lost = missed.ok ? "missed_sign_in found no sighting to hand back." : missed.error;
+    const error = kept ? failed : `${failed} The alert could not be handed back, so it will not ring again: ${lost}`;
+    tell(config, "sign-in", error);
+    return { ok: false, alerted: false, sighting, error };
+}
+/** Why the card reached nobody, or undefined when it went out. */
+async function sendCard(send, event) {
+    let result;
     try {
-        const result = await send(signInEvent({ ...input, sighting }));
-        if (result && typeof result === "object" && result.ok === false) {
-            error = String(result.error ?? "The sender said no.");
-        }
+        result = await send(event);
     }
     catch (caught) {
-        error = errorText(caught);
+        return errorText(caught);
     }
-    if (error !== undefined) {
-        tell(config, "sign-in", error);
-        return { ok: false, alerted: false, sighting, error };
-    }
-    const told = await callRest(config, "rpc/told_sign_in", {
-        method: "POST",
-        body: JSON.stringify(sightingArgs(input).place),
-    });
-    if (told.ok && told.body === true)
-        return { ok: true, alerted: true, sighting };
-    const missed = told.ok ? "told_sign_in found no sighting to mark." : told.error;
-    tell(config, "sign-in", missed);
-    return { ok: false, alerted: true, sighting, error: missed };
+    if (!result || typeof result !== "object")
+        return undefined;
+    const { ok, sent, missing, error } = result;
+    if (ok === false)
+        return String(error ?? "The sender said no.");
+    if (sent !== 0)
+        return undefined;
+    const rooms = Array.isArray(missing) && missing.length ? ` (no ${missing.join(", no ")})` : "";
+    return `No room heard the card${rooms}.`;
 }

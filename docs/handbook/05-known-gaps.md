@@ -58,11 +58,12 @@ Chapter 01 names the habits; these are the places that do not keep them.
   so a delete that matched nothing looks the same as one that removed rows.
   Under the secret key no row rule can block it.
 - **`sign-in.sql` is in no app yet.** Before v3.2.0 shipped, it ran on an
-  in-memory Postgres 19 (PGlite 0.6.3): first sign-in, new device, new
-  country, a card that failed and rang again, `told_sign_in`, and only
-  `service_role` able to call either function. It has not run on a Supabase
-  project. The first app that takes up `signin` proves it there and records
-  it here.
+  in-memory Postgres 19 (PGlite 0.6.3), 34 checks: first sign-in, new
+  device, new country, a second sign-in at the same moment kept quiet, a card
+  that failed, was handed back and rang again, a card marked told never sent
+  again, and only `service_role` able to call the three functions. It has not
+  run on a Supabase project. The first app that takes up `signin` proves it
+  there and records it here.
 - **`refund_attempt` is new.** The house apps that already count sign-in
   tries hold `auth_attempts` and `take_attempt` but not `refund_attempt` until
   they run `sql/limit.sql` again. Until then `passedLogin` reports the missing
@@ -70,10 +71,10 @@ Chapter 01 names the habits; these are the places that do not keep them.
 - **`signin` watches the device and the country, never the address.** A
   sign-in from a new address on a known device in a known country is not
   told. Without the device cookie, a second device of the same kind is not
-  told either. An account's first sign-in is never told. A card that fails
-  is sent again at the next sign-in from that device or country, and two
-  sign-ins from somewhere new at the same moment can both send it: a second
-  card is the price of never losing one.
+  told either. An account's first sign-in is never told. A card is never
+  sent twice. It is lost only when the server stops between taking the alert
+  and sending the card, or when a failed card cannot be handed back; that
+  sighting then stays `sending` and does not ring again.
 - **A new browser can still be kept out.** Somebody who knows a staff email
   can fill the account's count by typing wrong passwords. A browser holding a
   good `login_device` cookie is counted on its own and is never stopped by

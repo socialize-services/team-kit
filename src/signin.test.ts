@@ -136,10 +136,13 @@ describe("watchSignIn", () => {
   const input = { userId: "user-1", name: "Sam Example", seen, deviceId: "device-1" };
   const newDevice = [{ first_seen: false, new_device: true, new_country: false }];
 
-  /** note_sign_in answers `rows`; told_sign_in answers `told`. */
-  function database(rows: unknown, told: Response | (() => Response) = () => new Response("true", { status: 200 })) {
+  const yes = () => new Response("true", { status: 200 });
+
+  /** note_sign_in answers `rows`; told_sign_in answers `told`; missed_sign_in answers `missed`. */
+  function database(rows: unknown, told: () => Response = yes, missed: () => Response = yes) {
     const fetch = vi.fn(async (url: URL | string) => {
-      if (String(url).endsWith("/rpc/told_sign_in")) return typeof told === "function" ? told() : told;
+      if (String(url).endsWith("/rpc/told_sign_in")) return told();
+      if (String(url).endsWith("/rpc/missed_sign_in")) return missed();
       return new Response(JSON.stringify(rows), { status: 200 });
     });
     vi.stubGlobal("fetch", fetch);
@@ -153,7 +156,7 @@ describe("watchSignIn", () => {
 
   it("sends the card when a known account signs in from a new device, then marks it told", async () => {
     const fetch = database(newDevice);
-    const send = vi.fn(async () => ({ ok: true }));
+    const send = vi.fn(async () => ({ ok: true, sent: 1, missing: [] }));
     const result = await watchSignIn(db, input, send);
     expect(result).toMatchObject({ ok: true, alerted: true });
     expect(send).toHaveBeenCalledOnce();
@@ -167,22 +170,51 @@ describe("watchSignIn", () => {
     expect(String(noted.body.p_device_key)).toMatch(/^id:[0-9a-f]{40}$/);
   });
 
-  it("leaves the alert unmarked when the card does not go out, so the next sign-in sends it again", async () => {
+  it("hands the alert back when the card does not go out, so the next sign-in sends it", async () => {
     const fetch = database(newDevice);
     const result = await watchSignIn(db, input, async () => ({ ok: false, error: "no room" }));
     expect(result).toMatchObject({ ok: false, alerted: false, error: "no room" });
-    expect(fetch).toHaveBeenCalledOnce();
+    expect(fetch).toHaveBeenCalledTimes(2);
+    const noted = bodyOf(fetch, 0);
+    const missed = bodyOf(fetch, 1);
+    expect(missed.url).toBe("https://example.supabase.co/rest/v1/rpc/missed_sign_in");
+    expect(missed.body).toEqual({ p_user: "user-1", p_device_key: noted.body.p_device_key, p_country: "BR" });
   });
 
-  it("says so when the card went out but could not be marked told", async () => {
+  it("counts a card that reached no room as not sent", async () => {
+    const fetch = database(newDevice);
+    const onError = vi.fn();
+    const result = await watchSignIn({ ...db, onError }, input, async () => ({ ok: true, sent: 0, missing: ["our team group"] }));
+    expect(result).toMatchObject({ ok: false, alerted: false, error: "No room heard the card (no our team group)." });
+    expect(bodyOf(fetch, 1).url).toBe("https://example.supabase.co/rest/v1/rpc/missed_sign_in");
+    expect(onError).toHaveBeenCalledWith("sign-in", "No room heard the card (no our team group).");
+  });
+
+  it("says the alert is lost when it cannot be handed back", async () => {
+    const onError = vi.fn();
+    const refuse = async () => ({ ok: false, error: "no room" });
+    database(newDevice, yes, () => new Response("false", { status: 200 }));
+    const unfound = await watchSignIn({ ...db, onError }, input, refuse);
+    expect(unfound).toMatchObject({ ok: false, alerted: false });
+    expect(unfound.error).toBe(
+      "no room The alert could not be handed back, so it will not ring again: missed_sign_in found no sighting to hand back.",
+    );
+    database(newDevice, yes, () => new Response(JSON.stringify({ message: "function not found" }), { status: 404 }));
+    const missing = await watchSignIn({ ...db, onError }, input, refuse);
+    expect(missing.error).toBe("no room The alert could not be handed back, so it will not ring again: Supabase answered 404: function not found");
+    expect(onError).toHaveBeenCalledTimes(2);
+  });
+
+  it("says so when the card went out but could not be marked told, and never hands it back", async () => {
     const onError = vi.fn();
     const send = async () => ({ ok: true });
-    database(newDevice, () => new Response("false", { status: 200 }));
+    const unmarked = database(newDevice, () => new Response("false", { status: 200 }));
     expect(await watchSignIn({ ...db, onError }, input, send)).toMatchObject({
       ok: false,
       alerted: true,
       error: "told_sign_in found no sighting to mark.",
     });
+    expect(unmarked).toHaveBeenCalledTimes(2);
     database(newDevice, () => new Response(JSON.stringify({ message: "function not found" }), { status: 404 }));
     expect(await watchSignIn({ ...db, onError }, input, send)).toMatchObject({
       ok: false,
@@ -191,6 +223,12 @@ describe("watchSignIn", () => {
     });
     expect(onError).toHaveBeenCalledTimes(2);
     expect(onError).toHaveBeenCalledWith("sign-in", "told_sign_in found no sighting to mark.");
+  });
+
+  it("takes a sender that answers nothing as delivered", async () => {
+    const fetch = database(newDevice);
+    expect(await watchSignIn(db, input, async () => undefined)).toMatchObject({ ok: true, alerted: true });
+    expect(bodyOf(fetch, 1).url).toBe("https://example.supabase.co/rest/v1/rpc/told_sign_in");
   });
 
   it("stays quiet on an account's first sign-in and on a known device and country", async () => {
