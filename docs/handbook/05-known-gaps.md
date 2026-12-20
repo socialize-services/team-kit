@@ -73,8 +73,10 @@ Chapter 01 names the habits; these are the places that do not keep them.
   told. Without the device cookie, a second device of the same kind is not
   told either. A card is never
   sent twice. It is lost only when the server stops between taking the alert
-  and sending the card, or when a failed card cannot be handed back; that
-  sighting then stays `sending` and does not ring again.
+  and sending the card, when a failed card cannot be handed back, or when
+  the line to HQ drops after HQ may have sent it; that sighting then stays
+  `sending`, `onError` hears it, and it does not ring again. A delivery id
+  HQ checks before sending would let the kit retry safely; HQ has none yet.
 - **A new browser can still be kept out.** Somebody who knows a staff email
   can fill the account's count by typing wrong passwords. A browser holding a
   good `login_device` cookie is counted on its own and is never stopped by

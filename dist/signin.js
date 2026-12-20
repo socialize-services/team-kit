@@ -10,9 +10,9 @@
  * sign-ins from somewhere new at the same moment send one card, never two.
  * An account's first sign-in is told too, so a stolen password used before
  * the owner's own first sign-in does not slip in as "known": the day an app
- * takes this up, each account rings once. A card that does not go out is
- * handed back (`missed_sign_in`), and the next sign-in from that device or
- * country sends it.
+ * takes this up, each account rings once. A card that surely did not go out
+ * is handed back (`missed_sign_in`), and the next sign-in from that device or
+ * country sends it; one that may have gone out is never sent again.
  *
  * A device is known by a long random id in its own cookie (`DEVICE_COOKIE`,
  * `newDeviceId`), kept as a hash. Without one, the device's kind ("Windows ·
@@ -177,8 +177,10 @@ export function signInEvent(input) {
  * Notes a sign-in and, on the account's first sign-in or from a device or a
  * country new to it, sends the card through `send`: the kit's `notify`, or HQ's own
  * sender inside HQ. A card is never sent twice. One the sender refuses
- * (`ok: false`), throws on, or that reached no room (`sent: 0`) is handed
- * back, and the next sign-in from that device or country sends it. Call it
+ * (`ok: false`) or that reached no room (`sent: 0`) is handed back, and the
+ * next sign-in from that device or country sends it. One that may have gone
+ * out all the same (the sender threw, or answered `unsure: true` because the
+ * line dropped) is not sent again: it is reported to `onError`. Call it
  * after the sign-in has succeeded, off the answer's path (`after()` in
  * Next.js). Never throws.
  *
@@ -199,6 +201,11 @@ export async function watchSignIn(config, input, send) {
         return { ok: true, alerted: false, sighting };
     const place = JSON.stringify(sightingArgs(input).place);
     const failed = await sendCard(send, signInEvent({ ...input, sighting }));
+    if (failed?.unsure) {
+        const error = `${failed.error} The card may have gone out, so it will not ring again.`;
+        tell(config, "sign-in", error);
+        return { ok: false, alerted: false, sighting, error };
+    }
     if (failed === undefined) {
         const told = await callRest(config, "rpc/told_sign_in", { method: "POST", body: place });
         if (told.ok && told.body === true)
@@ -210,26 +217,30 @@ export async function watchSignIn(config, input, send) {
     const missed = await callRest(config, "rpc/missed_sign_in", { method: "POST", body: place });
     const kept = missed.ok && missed.body === true;
     const lost = missed.ok ? "missed_sign_in found no sighting to hand back." : missed.error;
-    const error = kept ? failed : `${failed} The alert could not be handed back, so it will not ring again: ${lost}`;
+    const error = kept ? failed.error : `${failed.error} The alert could not be handed back, so it will not ring again: ${lost}`;
     tell(config, "sign-in", error);
     return { ok: false, alerted: false, sighting, error };
 }
-/** Why the card reached nobody, or undefined when it went out. */
+/**
+ * Why the card reached nobody, or undefined when it went out. `unsure` when
+ * it may have gone out all the same: the sender threw, or said the line
+ * dropped.
+ */
 async function sendCard(send, event) {
     let result;
     try {
         result = await send(event);
     }
     catch (caught) {
-        return errorText(caught);
+        return { error: errorText(caught), unsure: true };
     }
     if (!result || typeof result !== "object")
         return undefined;
-    const { ok, sent, missing, error } = result;
+    const { ok, sent, missing, error, unsure } = result;
     if (ok === false)
-        return String(error ?? "The sender said no.");
+        return { error: String(error ?? "The sender said no."), unsure: unsure === true };
     if (sent !== 0)
         return undefined;
     const rooms = Array.isArray(missing) && missing.length ? ` (no ${missing.join(", no ")})` : "";
-    return `No room heard the card${rooms}.`;
+    return { error: `No room heard the card${rooms}.`, unsure: false };
 }

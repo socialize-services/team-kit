@@ -257,13 +257,32 @@ describe("watchSignIn", () => {
   });
 
   it("never throws when the sender throws or says no, and tells onError", async () => {
-    database([{ first_seen: false, new_device: false, new_country: true }]);
+    const fetch = database([{ first_seen: false, new_device: false, new_country: true }]);
     const onError = vi.fn();
     const thrown = await watchSignIn({ ...db, onError }, input, async () => { throw new Error("hub down"); });
-    expect(thrown).toMatchObject({ ok: false, alerted: false, error: "hub down" });
+    expect(thrown).toMatchObject({
+      ok: false,
+      alerted: false,
+      error: "hub down The card may have gone out, so it will not ring again.",
+    });
+    expect(fetch).toHaveBeenCalledOnce();
     const refused = await watchSignIn({ ...db, onError }, input, async () => ({ ok: false, error: "no room" }));
     expect(refused).toMatchObject({ ok: false, alerted: false, error: "no room" });
+    expect(bodyOf(fetch, 2).url).toBe("https://example.supabase.co/rest/v1/rpc/missed_sign_in");
     expect(onError).toHaveBeenCalledTimes(2);
+  });
+
+  it("never sends a card twice when the line drops and HQ may have sent it", async () => {
+    const fetch = database(newDevice);
+    const onError = vi.fn();
+    const result = await watchSignIn({ ...db, onError }, input, async () => ({ ok: false, error: "timeout", unsure: true }));
+    expect(result).toMatchObject({
+      ok: false,
+      alerted: false,
+      error: "timeout The card may have gone out, so it will not ring again.",
+    });
+    expect(fetch).toHaveBeenCalledOnce();
+    expect(onError).toHaveBeenCalledWith("sign-in", "timeout The card may have gone out, so it will not ring again.");
   });
 
   it("sends nothing when the sighting cannot be noted", async () => {

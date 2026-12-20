@@ -145,6 +145,11 @@ export interface NotifyResult {
   /** What HQ had no room for yet: "our team group", "the client's group". */
   missing?: string[];
   error?: string;
+  /**
+   * The line dropped or HQ's answer could not be read, so the card may have
+   * gone out. Sending it again could say it twice.
+   */
+  unsure?: boolean;
 }
 
 export const HUB_URL = "https://socialize.qa/api/notify";
@@ -164,7 +169,8 @@ export async function notify(config: NotifyConfig, event: NotifyEvent): Promise<
     config.key,
     { method: "POST", body: payload },
     config.timeoutMs ?? 8000,
+    true,
   );
-  if (!body.ok) return { ok: false, error: body.error };
+  if (!body.ok) return { ok: false, error: body.error, ...(body.unsure ? { unsure: true } : {}) };
   return { ok: true, sent: body.sent ?? 0, missing: body.missing ?? [] };
 }

@@ -10,9 +10,9 @@
  * sign-ins from somewhere new at the same moment send one card, never two.
  * An account's first sign-in is told too, so a stolen password used before
  * the owner's own first sign-in does not slip in as "known": the day an app
- * takes this up, each account rings once. A card that does not go out is
- * handed back (`missed_sign_in`), and the next sign-in from that device or
- * country sends it.
+ * takes this up, each account rings once. A card that surely did not go out
+ * is handed back (`missed_sign_in`), and the next sign-in from that device or
+ * country sends it; one that may have gone out is never sent again.
  *
  * A device is known by a long random id in its own cookie (`DEVICE_COOKIE`,
  * `newDeviceId`), kept as a hash. Without one, the device's kind ("Windows ·
@@ -118,8 +118,10 @@ export interface WatchInput extends Omit<SignInAlert, "sighting" | "userId"> {
  * Notes a sign-in and, on the account's first sign-in or from a device or a
  * country new to it, sends the card through `send`: the kit's `notify`, or HQ's own
  * sender inside HQ. A card is never sent twice. One the sender refuses
- * (`ok: false`), throws on, or that reached no room (`sent: 0`) is handed
- * back, and the next sign-in from that device or country sends it. Call it
+ * (`ok: false`) or that reached no room (`sent: 0`) is handed back, and the
+ * next sign-in from that device or country sends it. One that may have gone
+ * out all the same (the sender threw, or answered `unsure: true` because the
+ * line dropped) is not sent again: it is reported to `onError`. Call it
  * after the sign-in has succeeded, off the answer's path (`after()` in
  * Next.js). Never throws.
  *

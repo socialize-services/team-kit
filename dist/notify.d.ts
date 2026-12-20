@@ -153,6 +153,11 @@ export interface NotifyResult {
     /** What HQ had no room for yet: "our team group", "the client's group". */
     missing?: string[];
     error?: string;
+    /**
+     * The line dropped or HQ's answer could not be read, so the card may have
+     * gone out. Sending it again could say it twice.
+     */
+    unsure?: boolean;
 }
 export declare const HUB_URL = "https://socialize.qa/api/notify";
 /** A branch key as HQ reads it: "al-sadd", "west-bay". */

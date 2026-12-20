@@ -644,8 +644,10 @@ device and the country, never the address. An account's first sign-in is
 told too, so a stolen password used first is not taken as "known"; the day an
 app takes this up, each account rings once. One card goes out per new device
 or country, even when two sign-ins arrive at the same
-moment. A card that does not reach the team (the hub is down, or no room heard
-it) is handed back, and the next sign-in from that device or country sends it.
+moment. A card the hub refuses, or that no room heard, is handed back, and the
+next sign-in from that device or country sends it. A card that may have gone
+out (the line dropped before HQ answered) is never sent again: it goes to
+`onError` instead, so the team is never told the same thing twice.
 
 ```ts
 import { DEVICE_COOKIE, newDeviceId, seenFrom, watchSignIn } from "@socialize/team-kit/signin";

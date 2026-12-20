@@ -100,7 +100,14 @@ describe("notify", () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ ok: false, error: "unknown key" }), { status: 401 })));
     expect(await notify({ key: "bad" }, { key: "a", title: "t" })).toEqual({ ok: false, error: "unknown key" });
     vi.stubGlobal("fetch", vi.fn(async () => { throw new Error("network down"); }));
-    expect(await notify({ key: "k" }, { key: "a", title: "t" })).toEqual({ ok: false, error: "network down" });
+    expect(await notify({ key: "k" }, { key: "a", title: "t" })).toEqual({ ok: false, error: "network down", unsure: true });
     expect(await notify({ key: "" }, { key: "a", title: "t" })).toEqual({ ok: false, error: "No hub key." });
+  });
+
+  it("says unsure only when the card may have gone out: a lost line or an answer that is not HQ's", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("<html>Bad gateway</html>", { status: 502 })));
+    expect(await notify({ key: "k" }, { key: "a", title: "t" })).toEqual({ ok: false, error: "HQ answered 502.", unsure: true });
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ ok: false, error: "unknown key" }), { status: 401 })));
+    expect(await notify({ key: "k" }, { key: "a", title: "t" })).not.toHaveProperty("unsure");
   });
 });

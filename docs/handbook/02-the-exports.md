@@ -44,7 +44,10 @@ All use the app's hub key; chapter 03 has the URLs, timeouts and error shapes.
 
 **`/notify`** ([README: Telling HQ](../../README.md#telling-hq-the-telegram-hub)).
 - `notify(config, event)` tells HQ what happened; HQ's bot says it in our
-  team's topic and in the client's groups. Answers `{ ok, sent?, missing? }`.
+  team's topic and in the client's groups. Answers `{ ok, sent?, missing? }`;
+  a failure adds `unsure: true` when the line dropped or HQ's answer could
+  not be read, since the card may have gone out and a retry could say it
+  twice (`callHq`'s `markUnsure`).
 - An event carries: `to` (`team`, `client`, `both`), `key`, `stream` (`ops`,
   `money`, `hiring`), `scope` and `branch_only` (a group per branch), `title`,
   `subtitle`, `lines`, `context`, `status`, `details` (folded), `tags`, `link`,
@@ -207,10 +210,11 @@ a secret key (`sb_secret_…`, sent on the `apikey` header alone); a legacy
   `signInEvent` to `send` (usually `notify`), then marks the sighting told
   (`told_sign_in`). `note_sign_in` takes the alert under the user's lock, so
   of two sign-ins from somewhere new at the same moment only one sends a
-  card. A sender that throws, answers `ok: false` or reached no room
-  (`sent: 0`) is reported to `onError` and the alert is handed back
-  (`missed_sign_in`), so the next sign-in from that device or country sends
-  it. `ok: false, alerted: true` means the card went out but the mark did not
+  card. A sender that answers `ok: false` or reached no room (`sent: 0`) is
+  reported to `onError` and the alert is handed back (`missed_sign_in`), so
+  the next sign-in from that device or country sends it. A sender that
+  throws or answers `unsure: true` may have sent the card, so the alert is
+  kept and only reported to `onError`. `ok: false, alerted: true` means the card went out but the mark did not
   land; it is still never sent twice. The call never throws.
 - `noteSighting(config, { userId, seen, deviceId? })` alone answers
   `{ firstSeen, newDevice, newCountry }` under a lock on the user. The device
