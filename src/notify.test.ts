@@ -65,7 +65,7 @@ describe("notify", () => {
       emoji: "🍽️",
       title: "New booking · West Bay",
       subtitle: "Table for 4, tonight at 20:30",
-      lines: [{ icon: "👤", label: "Sara Al-Kuwari" }, { icon: "💬", value: "“Window table if possible”" }],
+      lines: [{ icon: "👤", label: "Sam Example" }, { icon: "💬", value: "“Window table if possible”" }],
       context: [{ icon: "⭐", value: "Returning guest — 3rd visit, last on 12 Sep" }],
       status: "⏳ Waiting for approval",
       details: { title: "🧾 Guest history", lines: ["12 Sep — 2 guests, arrived"] },

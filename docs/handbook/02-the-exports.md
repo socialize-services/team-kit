@@ -114,7 +114,7 @@ All use the app's hub key; chapter 03 has the URLs, timeouts and error shapes.
 
 **`/phone`**: `COUNTRIES` (30 entries, Gulf first), `DEFAULT_COUNTRY` (`QA`),
 `digits(phone)` (digits only, what APIs want), `parse(phone)` (country and
-national part; the longest dial code wins), `format(phone)` (`+974 5036 8805`;
+national part; the longest dial code wins), `format(phone)` (`+974 5500 0000`;
 a Qatari eight-digit number reads as two fours), `whatsappLink(phone, text?)`.
 
 **`/money`**: `round2`, `formatQAR` (`QAR 1,250.00`), `formatAmount`

@@ -31,18 +31,18 @@ describe("pressReview", () => {
   it("sends the press as JSON, named by who made it", async () => {
     const fetch = vi.fn(async () => json({ ok: true, reviews: [], posted: 1, waiting: 0, failed: [] }));
     vi.stubGlobal("fetch", fetch);
-    const out = await pressReview({ key: "k", url: "http://hq.test/api/reviews" }, { action: "post", ids: ["a"], by: "Dina" });
+    const out = await pressReview({ key: "k", url: "http://hq.test/api/reviews" }, { action: "post", ids: ["a"], by: "Sam" });
     expect(out).toMatchObject({ ok: true, posted: 1 });
     const [url, init] = fetch.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe("http://hq.test/api/reviews");
     expect(init.method).toBe("POST");
-    expect(JSON.parse(String(init.body))).toEqual({ action: "post", ids: ["a"], by: "Dina" });
+    expect(JSON.parse(String(init.body))).toEqual({ action: "post", ids: ["a"], by: "Sam" });
   });
 
   it("keeps the review as it stands when the press is refused", async () => {
     const standing = { id: "a", status: "posted" };
     vi.stubGlobal("fetch", vi.fn(async () => json({ ok: false, error: "This review was answered meanwhile.", reviews: [standing] }, 409)));
-    expect(await pressReview({ key: "k" }, { action: "skip", id: "a", by: "Dina" })).toEqual({
+    expect(await pressReview({ key: "k" }, { action: "skip", id: "a", by: "Sam" })).toEqual({
       ok: false,
       error: "This review was answered meanwhile.",
       reviews: [standing],

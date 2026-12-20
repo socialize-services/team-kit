@@ -82,24 +82,24 @@ describe("money", () => {
 
 describe("phone", () => {
   it("keeps only digits", () => {
-    expect(digits("+974 5036 8805")).toBe("97450368805");
-    expect(digits("(974) 5036-8805")).toBe("97450368805");
+    expect(digits("+974 5500 0000")).toBe("97455000000");
+    expect(digits("(974) 5500-0000")).toBe("97455000000");
   });
 
   it("splits a stored number back apart", () => {
-    const parsed = parse("+97450368805");
+    const parsed = parse("+97455000000");
     expect(parsed?.country.iso).toBe("QA");
-    expect(parsed?.national).toBe("50368805");
+    expect(parsed?.national).toBe("55000000");
   });
 
   it("prefers the longest dial code", () => {
     // 974 must win over 97 and 9 — a shorter match would misread Qatar.
-    expect(parse("97450368805")?.country.iso).toBe("QA");
+    expect(parse("97455000000")?.country.iso).toBe("QA");
     expect(parse("13105551234")?.country.iso).toBe("US");
   });
 
   it("writes a Qatari number as two fours", () => {
-    expect(format("97450368805")).toBe("+974 5036 8805");
+    expect(format("97455000000")).toBe("+974 5500 0000");
   });
 
   it("still shows an unknown country as digits", () => {
@@ -108,8 +108,8 @@ describe("phone", () => {
   });
 
   it("builds a wa.me link", () => {
-    expect(whatsappLink("+974 5036 8805")).toBe("https://wa.me/97450368805");
-    expect(whatsappLink("97450368805", "hi there")).toContain("?text=hi%20there");
+    expect(whatsappLink("+974 5500 0000")).toBe("https://wa.me/97455000000");
+    expect(whatsappLink("97455000000", "hi there")).toContain("?text=hi%20there");
   });
 
   it("has no duplicate dial codes or isos", () => {
@@ -142,15 +142,15 @@ describe("telegram", () => {
 
 describe("whatsapp", () => {
   it("hands Meta bare digits", () => {
-    expect(digitsOnly("+974 5036 8805")).toBe("97450368805");
+    expect(digitsOnly("+974 5500 0000")).toBe("97455000000");
   });
 
   it("strips a number exactly as phone.digits does", () => {
     const inputs = [
-      "+974 5036 8805",
-      "(974) 5036-8805",
-      "+97450368805",
-      "97450368805",
+      "+974 5500 0000",
+      "(974) 5500-0000",
+      "+97455000000",
+      "97455000000",
       "13105551234",
       "99999999999",
       "",
@@ -167,11 +167,11 @@ describe("whatsapp", () => {
       sent = JSON.parse(init.body ?? "{}");
       return new Response(JSON.stringify({ messages: [{ id: "wamid.1" }] }), { status: 200 });
     }) as unknown as typeof fetch;
-    const result = await sendTemplate({ token: "t", phoneNumberId: "1" }, "+974 5036 8805", {
+    const result = await sendTemplate({ token: "t", phoneNumberId: "1" }, "+974 5500 0000", {
       name: "doc_ready",
     });
     expect(result).toEqual({ ok: true, id: "wamid.1" });
-    expect(sent.to).toBe("97450368805");
+    expect(sent.to).toBe("97455000000");
   });
 });
 

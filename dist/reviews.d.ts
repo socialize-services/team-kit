@@ -34,7 +34,7 @@ export interface ClientReview {
     /** Why the writer wants a person to read this one first; null when nothing is flagged. */
     flag: string | null;
     postedAt: string | null;
-    /** "Dina · Señorritas Tex Mex", or the Socialize member who posted it. */
+    /** "Sam · Example Grill", or the Socialize member who posted it. */
     postedBy: string | null;
     postError: string | null;
     /** The reply Google shows, whoever wrote it. */

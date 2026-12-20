@@ -40,7 +40,7 @@ const line = {
 };
 
 // Business-initiated: an approved template, outside the 24-hour window.
-await whatsapp.sendTemplate(line, "+974 5036 8805", {
+await whatsapp.sendTemplate(line, "+974 5500 0000", {
   name: "doc_ready",
   body: ["Sara", "invoice INV-2026-014", "QAR 1,200, due 15 Aug"],
   urlSuffix: publicToken,
@@ -53,7 +53,7 @@ await telegram.send({ token: process.env.TELEGRAM_BOT_TOKEN! }, {
   lines: [{ label: "Invoice", value: "INV-2026-014" }],
 });
 
-phone.format("97450368805");   // "+974 5036 8805"
+phone.format("97455000000");   // "+974 5500 0000"
 money.qarInWords(1250);        // "Qatari Riyals One Thousand Two Hundred Fifty Only"
 money.qarInWordsAr(1250);      // "فقط ألف ومائتان وخمسون ريالاً قطرياً لا غير" (v2.9.0)
 ```
@@ -85,7 +85,7 @@ await notify({ key: process.env.SOCIALIZE_NOTIFY_KEY! }, {
 
 `notify` answers `{ ok, sent, missing }`: `sent` counts the rooms Telegram
 really took it in, and `missing` names each room that was not there or
-refused it ("Señorritas Tex Mex has no group for money"). HQ books every
+refused it ("Example Grill has no group for money"). HQ books every
 one of those as a failed message, so nothing is lost in silence.
 
 **A client's groups per stream.** A client can keep money and hiring (an
@@ -126,7 +126,7 @@ project's branches); the app names the branch an event belongs to with
   told to our team) and the event goes as if it had none, so nothing is
   lost. A branch with no group yet is named in `missing`.
 
-Señorritas Tex-Mex, with Al Sadd and West Bay:
+A restaurant, Example Grill, with branches in Al Sadd and West Bay:
 
 ```ts
 const hub = { key: process.env.SOCIALIZE_NOTIFY_KEY! };
@@ -156,8 +156,8 @@ await notify(hub, { to: "client", key: "digest.management", title: "Both branche
 await notify(hub, { to: "client", key: "broadcast.finished", title: "The October offer reached 1,240 guests" });
 ```
 
-`missing` then names a branch's group the way HQ says it ("Señorritas Tex
-Mex has no Al Sadd group for operations") and management's as "management
+`missing` then names a branch's group the way HQ says it ("Example Grill
+has no Al Sadd group for operations") and management's as "management
 group", so an app that falls back to WhatsApp when its floor did not hear
 can tell the two apart.
 
@@ -178,7 +178,7 @@ await notify(hub, {
   title: "New booking · West Bay",
   subtitle: "Table for 4, tonight at 20:30",
   lines: [
-    { icon: "👤", label: "Sara Al-Kuwari" },          // a label alone stands bold
+    { icon: "👤", label: "Sam Example" },             // a label alone stands bold
     { icon: "📞", value: "+974 5500 0000" },
     { icon: "👥", value: "4 guests · 🎂 birthday" },
     { icon: "💬", value: "“Window table if possible”" }, // in quotes: italics
@@ -199,7 +199,7 @@ which Telegram shows as
 🍽️ New booking · West Bay
 Table for 4, tonight at 20:30
 
-👤  Sara Al-Kuwari
+👤  Sam Example
 📞  +974 5500 0000
 👥  4 guests · 🎂 birthday
 💬  “Window table if possible”
@@ -210,7 +210,7 @@ Table for 4, tonight at 20:30
 ⏳  Waiting for approval
 ┃ 🧾 Guest history            (folded until tapped)
 ┃ • 12 Sep — 2 guests, arrived
-#SenorritasTexMex  #WestBay
+#ExampleGrill  #WestBay
 ```
 
 `tags` adds hashtags after the client's (the branch's own comes from
@@ -253,7 +253,7 @@ line of its timeline ("✅ Booking confirmed · Sam · 14:05").
 
 `claim: true` adds a **🙋 I'll handle it** button where the buttons go (the
 client's own group, the branch's when scoped). The first to press takes
-it: the card's status becomes "🙋 Dina is handling it · 18:02" and the
+it: the card's status becomes "🙋 Sam is handling it · 18:02" and the
 button comes down. HQ answers it itself; the app is not called.
 
 `escalate: { after_minutes }` (5 to 120, only with buttons or the claim)
@@ -463,8 +463,8 @@ import { pressReview, readReviews, monthlyScores } from "@socialize/team-kit/rev
 
 const key = process.env.SOCIALIZE_NOTIFY_KEY!;
 const { reviews = [] } = await readReviews({ key });
-await pressReview({ key }, { action: "save", id, reply, lesson: "Never call the brunch cheap", by: "Dina" });
-await pressReview({ key }, { action: "post", ids: [id], by: "Dina" }); // read back from Google before it says posted
+await pressReview({ key }, { action: "save", id, reply, lesson: "Never call the brunch cheap", by: "Sam" });
+await pressReview({ key }, { action: "post", ids: [id], by: "Sam" }); // read back from Google before it says posted
 const trend = monthlyScores(reviews.filter((r) => r.place === "West Bay"), 12);
 ```
 

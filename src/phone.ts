@@ -74,7 +74,7 @@ export function parse(phone: string): { country: Country; national: string } | n
   return { country: match, national: all.slice(match.dial.length) };
 }
 
-/** "+974 5036 8805" — how a number is written down for a human. */
+/** "+974 5500 0000" — how a number is written down for a human. */
 export function format(phone: string): string {
   const parsed = parse(phone);
   if (!parsed) {
