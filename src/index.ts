@@ -74,5 +74,5 @@ export type { ScrubRules } from "./scrub.js";
 export type { SearchConfig, PingAsk, PingResult, Pinged } from "./search.js";
 export type { MailConfig, MailEvent, MailFate, Fate, FatesResult } from "./mail.js";
 export type { TapConfig, TapCharge, TapRefund, TapResult, TapPost, SavedCard, Payer, Reference } from "./tap.js";
-export type { DbConfig, LoginTry, Step, Verdict, TakeOptions } from "./limit.js";
+export type { DbConfig, LoginTry, Step, Verdict, TakeOptions, TrustedDevice } from "./limit.js";
 export type { Seen, Sighting, SignInAlert, WatchInput } from "./signin.js";

@@ -16,6 +16,12 @@
  * out the wait works, and a door that counts only failures clears its
  * buckets when the try succeeds, so a good password costs nothing.
  *
+ * A password door counts the account, so somebody who knows a staff email
+ * could keep its owner out by typing wrong passwords. A browser that has
+ * signed in to the account carries a sealed cookie (`deviceToken`), and its
+ * tries count on their own (`trustedDevice`), so wrong passwords typed
+ * anywhere else never lock its owner out: OWASP's "device cookies".
+ *
  * Server only. Never throws: when the counter cannot be reached the door
  * stays open (locking everybody out because a table is down is the worse
  * failure) unless it was asked to fail closed, and `onError` hears it either
@@ -122,40 +128,91 @@ export declare function callerIp(headers: Pick<Headers, "get">): string;
  */
 export declare function addressKey(ip: string): string;
 /**
- * A password door's two buckets, widest first, as `takeLogin` takes them:
- * the address, so a list of accounts cannot be walked, then the account, so
- * one inbox cannot be worked through from many addresses. Each has its own
- * word (`ip:`, `email:`), so nothing typed into the email box can land in an
- * address's bucket and lock somebody else out.
+ * The cookie that marks a browser which has signed in to an account, set
+ * after every passed sign-in with a fresh `deviceToken`. Not `DEVICE_COOKIE`
+ * from `/signin`, which tells devices apart for the alert and proves nothing.
+ *
+ * ```ts
+ * const token = deviceToken(process.env.LOGIN_DEVICE_SECRET!, email);
+ * if (token) (await cookies()).set({ ...LOGIN_DEVICE_COOKIE, value: token });
+ * ```
  */
-export declare function loginBuckets(email: string, ip: string, door?: string): [string, string];
+export declare const LOGIN_DEVICE_COOKIE: {
+    readonly name: "login_device";
+    /** 400 days, the longest a browser keeps a cookie. */
+    readonly maxAge: number;
+    readonly httpOnly: true;
+    readonly secure: true;
+    readonly sameSite: "lax";
+    readonly path: "/";
+};
+/** A device id that `trustedDevice` found sealed for the account being tried. */
+export type TrustedDevice = string & {
+    readonly __trusted: "trustedDevice";
+};
+/**
+ * A new device cookie for the account that just signed in: a random id and
+ * its seal, made with a secret of the app's own (32 characters or more) and
+ * bound to the email, so it vouches for that account alone and nobody without
+ * the secret can make one. Null when the secret is shorter: set no cookie.
+ */
+export declare function deviceToken(secret: string, email: string): string | null;
+/**
+ * The device's id when its cookie was sealed with this secret for this email,
+ * otherwise null (no cookie, another account's, a forged or a broken one):
+ * pass it to `takeLogin` as `device`.
+ */
+export declare function trustedDevice(secret: string, email: string, token: string | null | undefined): TrustedDevice | null;
 /** One try at a password door: the email typed and the caller's address (`callerIp`). */
 export interface LoginTry {
     email: string;
     ip: string;
+    /**
+     * What `trustedDevice` read from the browser's `LOGIN_DEVICE_COOKIE`: its
+     * tries are counted on their own instead of the account's.
+     */
+    device?: TrustedDevice | null;
     /** The door's word, first in each bucket. Defaults to "login". */
     door?: string;
 }
 /**
+ * A password door's two buckets, widest first, as `takeLogin` takes them:
+ * the address, so a list of accounts cannot be walked, then the account, so
+ * one inbox cannot be worked through from many addresses, or, from a browser
+ * that has signed in to the account, that browser alone. Each has its own
+ * word (`ip:`, `email:`, `device:`), so nothing typed into the email box can
+ * land in another bucket and lock somebody else out.
+ */
+export declare function loginBuckets(attempt: LoginTry): [string, string];
+/**
  * A password try, counted by the address (`ADDRESS_STEPS`) and then by the
- * account (`LOGIN_STEPS`). An address that is refused never reaches the
- * account's count, so a flood from one place cannot lock a real person out;
- * a try the account refuses still counts against its address. Never throws.
+ * account (`LOGIN_STEPS`), or by the browser alone when it has signed in to
+ * the account before (`device`). An address that is refused never reaches
+ * the second count, so a flood from one place cannot lock a real person out;
+ * a try the second count refuses still counts against its address. Never
+ * throws.
  *
  * ```ts
- * const attempt = { email, ip: callerIp(await headers()) };
+ * const secret = process.env.LOGIN_DEVICE_SECRET!;
+ * const jar = await cookies();
+ * const device = trustedDevice(secret, email, jar.get(LOGIN_DEVICE_COOKIE.name)?.value);
+ * const attempt = { email, ip: callerIp(await headers()), device };
  * const verdict = await takeLogin(db, attempt);
  * if (!verdict.allowed) return `Too many tries. Try again ${waitLabel(verdict.waitSeconds)}.`;
  * // ...the password was right:
  * await passedLogin(db, attempt);
+ * const token = deviceToken(secret, email);
+ * if (token) jar.set({ ...LOGIN_DEVICE_COOKIE, value: token });
  * ```
  */
 export declare function takeLogin(config: DbConfig, attempt: LoginTry, options?: Pick<TakeOptions, "failClosed">): Promise<Verdict>;
 /**
- * The password was right: the account's count is wiped, and the address gets
- * back only the try this sign-in cost. Wiping the address too would let
- * somebody who holds one good account clear it between guesses at others.
- * Never throws.
+ * The password was right: the count the try was taken from (the account's,
+ * or the browser's) is wiped, and the address gets back only the try this
+ * sign-in cost. Wiping the address too would let somebody who holds one good
+ * account clear it between guesses at others, and a sign-in from a known
+ * browser leaves the account's count alone, so whoever is guessing elsewhere
+ * gets no fresh start. Never throws.
  */
 export declare function passedLogin(config: DbConfig, attempt: LoginTry): Promise<{
     ok: boolean;

@@ -74,6 +74,14 @@ Chapter 01 names the habits; these are the places that do not keep them.
   is sent again at the next sign-in from that device or country, and two
   sign-ins from somewhere new at the same moment can both send it: a second
   card is the price of never losing one.
+- **A new browser can still be kept out.** Somebody who knows a staff email
+  can fill the account's count by typing wrong passwords. A browser holding a
+  good `login_device` cookie is counted on its own and is never stopped by
+  that, but a browser that has not signed in to the account yet waits like
+  the guesser does (OWASP's "device cookies" page names the same gap). The
+  way past it is the app's password reset: setting the cookie after a reset
+  lets the owner in. A browser keeps one such cookie, so of two accounts used
+  in one browser only the last one signed in keeps the trust.
 - **Off Vercel there is no country.** `seenFrom` reads Vercel's
   `x-vercel-ip-country` and `x-vercel-ip-city`; `callerIp` trusts
   `x-forwarded-for`, which only Vercel is documented to overwrite.

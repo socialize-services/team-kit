@@ -587,22 +587,42 @@ after 5 tries in the hour, a quarter of an hour after 10 and an hour after 15
 since an office or a phone network puts many people behind one address.
 
 ```ts
-import { callerIp, passedLogin, takeLogin, waitLabel } from "@socialize/team-kit/limit";
+import {
+  callerIp, deviceToken, LOGIN_DEVICE_COOKIE, passedLogin, takeLogin, trustedDevice, waitLabel,
+} from "@socialize/team-kit/limit";
 
 const db = {
   url: process.env.NEXT_PUBLIC_SUPABASE_URL!,
   secretKey: process.env.SUPABASE_SECRET_KEY!,
   onError: (door: string, error: string) => Sentry.captureMessage(`limit ${door}: ${error}`),
 };
-const attempt = { email, ip: callerIp(await headers()) };
+const secret = process.env.LOGIN_DEVICE_SECRET!; // 32 characters or more, this app's own
+const jar = await cookies();
+const device = trustedDevice(secret, email, jar.get(LOGIN_DEVICE_COOKIE.name)?.value);
+const attempt = { email, ip: callerIp(await headers()), device };
 
 const verdict = await takeLogin(db, attempt);
 if (!verdict.allowed) {
   return verdict.paused ? "Sign-in is paused for a moment." : `Too many tries. Try again ${waitLabel(verdict.waitSeconds)}.`;
 }
 const { error } = await supabase.auth.signInWithPassword({ email, password });
-if (!error) await passedLogin(db, attempt); // the account's count is wiped; the address gets back only this try
+if (!error) {
+  await passedLogin(db, attempt); // this browser's (or the account's) count is wiped; the address gets back only this try
+  const token = deviceToken(secret, email);
+  if (token) jar.set({ ...LOGIN_DEVICE_COOKIE, value: token });
+}
 ```
+
+A browser that has signed in to the account carries a sealed cookie, and its
+tries are counted on their own. Somebody who knows a staff email can still
+fill the account's count by typing wrong passwords, but that only stops
+browsers that never signed in there, never the owner's own (OWASP's "device
+cookies"). The seal is bound to the email and made with the app's secret, so
+a cookie copied from another account or made up is ignored, and the browser
+gets a fresh one at every good sign-in. Set it after a password reset too:
+that is how an owner on a new browser gets past somebody guessing at their
+email. A browser keeps one such cookie, so of two accounts used in one
+browser only the last one signed in keeps the trust.
 
 Every try is counted as it arrives, under a lock, so a thousand guesses fired
 at once queue and each sees the ones before it. A refused try is not counted,

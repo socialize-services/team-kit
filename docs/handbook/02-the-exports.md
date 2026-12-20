@@ -178,20 +178,27 @@ a secret key (`sb_secret_…`, sent on the `apikey` header alone); a legacy
   `Verdict`: `{ allowed: true }`, or `{ allowed: false, waitSeconds }`, with
   `paused: true` when `failClosed` was asked and the counter could not be
   reached. Open by default when it cannot be reached.
-- `takeLogin(config, { email, ip, door? })` counts the address with
+- `takeLogin(config, { email, ip, device?, door? })` counts the address with
   `ADDRESS_STEPS` (20, 40, 60 tries: a minute, 15 minutes, an hour), then the
-  account with `LOGIN_STEPS` (5, 10, 15); a refused address never reaches the
-  account's count. `passedLogin` wipes the account's count and refunds one try
-  to the address (`refundAttempt`), never wiping it.
+  account with `LOGIN_STEPS` (5, 10, 15), or, when `device` is set, that
+  browser alone with the same steps; a refused address never reaches the
+  second count. `passedLogin` wipes the second count and refunds one try to
+  the address (`refundAttempt`), never wiping it.
+- `deviceToken(secret, email)` makes a browser's sealed cookie after a passed
+  sign-in (a random id and an HMAC-SHA256 seal over the email and the id; null
+  when the secret is under 32 characters); `trustedDevice(secret, email,
+  token)` gives the id back only when the seal is right for that email, else
+  null. `LOGIN_DEVICE_COOKIE` holds the cookie's name (`login_device`) and its
+  options (400 days, `httpOnly`, `secure`, `sameSite: "lax"`, path `/`).
 - `takeAll` (several buckets in order, stopping at the first refusal),
   `firstInStretch(config, bucket, seconds)` (true once a stretch),
   `clearAttempts(config, bucket | buckets)`, `pruneAttempts(config, hours = 48)`
   (never under 24), `cap(tries, minutes)`.
 - `callerIp(headers)` (Vercel's `x-forwarded-for`, which Vercel overwrites),
   `addressKey(ip)` (IPv4 whole, IPv6 by its /64, `::ffff:` mapped to IPv4),
-  `loginBuckets(email, ip, door = "login")` (`login:ip:…`, `login:email:…`),
-  `waitLabel(seconds)`, `WINDOW_MINUTES` (60). Types `DbConfig`, `Step`,
-  `Verdict`, `TakeOptions`, `LoginTry`.
+  `loginBuckets(attempt)` (`login:ip:…`, then `login:email:…` or
+  `login:device:…`), `waitLabel(seconds)`, `WINDOW_MINUTES` (60). Types
+  `DbConfig`, `Step`, `Verdict`, `TakeOptions`, `LoginTry`, `TrustedDevice`.
 
 **`/signin`** (`sql/sign-in.sql`: the `sign_in_sightings` table,
 `note_sign_in` and `told_sign_in`).

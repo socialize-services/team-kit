@@ -5,7 +5,9 @@ import {
   callerIp,
   cap,
   clearAttempts,
+  deviceToken,
   firstInStretch,
+  LOGIN_DEVICE_COOKIE,
   LOGIN_STEPS,
   loginBuckets,
   passedLogin,
@@ -14,6 +16,7 @@ import {
   takeAll,
   takeAttempt,
   takeLogin,
+  trustedDevice,
   waitLabel,
 } from "./limit.js";
 
@@ -104,14 +107,14 @@ describe("takeAttempt", () => {
 describe("takeAll", () => {
   it("stops at the first refusal, so later buckets do not count a refused try", async () => {
     const fetch = answering(30, 0);
-    expect(await takeAll(db, loginBuckets("A@Example.com ", "203.0.113.7"))).toEqual({ allowed: false, waitSeconds: 30 });
+    expect(await takeAll(db, loginBuckets({ email: "A@Example.com ", ip: "203.0.113.7" }))).toEqual({ allowed: false, waitSeconds: 30 });
     expect(fetch).toHaveBeenCalledOnce();
     expect(call(fetch).body.p_bucket).toBe("login:ip:203.0.113.7");
   });
 
   it("goes ahead when every bucket does", async () => {
     const fetch = answering(0);
-    expect(await takeAll(db, loginBuckets("a@example.com", "203.0.113.7"))).toEqual({ allowed: true });
+    expect(await takeAll(db, loginBuckets({ email: "a@example.com", ip: "203.0.113.7" }))).toEqual({ allowed: true });
     expect(call(fetch, 1).body.p_bucket).toBe("login:email:a@example.com");
   });
 });
@@ -170,10 +173,73 @@ describe("takeLogin and passedLogin", () => {
     expect(onError).toHaveBeenCalledWith("login", "Supabase answered 404: Could not find the function");
   });
 
+  describe("from a browser that has signed in before", () => {
+    const secret = "test-secret-of-at-least-32-chars!";
+    const token = deviceToken(secret, "sam@example.com") ?? "";
+    const device = trustedDevice(secret, " Sam@Example.com ", token);
+    const known = { ...attempt, device };
+
+    it("counts the browser alone, never the account, so guesses elsewhere cannot lock it out", async () => {
+      const fetch = answering(0, 0);
+      expect(device).toBe(token.split(".")[0]);
+      expect(await takeLogin(db, known)).toEqual({ allowed: true });
+      expect(call(fetch, 0).body.p_bucket).toBe("login:ip:203.0.113.7");
+      expect(call(fetch, 1).body).toMatchObject({ p_bucket: `login:device:${device}`, p_after: LOGIN_STEPS.map((step) => step.after) });
+      expect(fetch).toHaveBeenCalledTimes(2);
+    });
+
+    it("still counts the address first", async () => {
+      const fetch = answering(60);
+      expect(await takeLogin(db, known)).toEqual({ allowed: false, waitSeconds: 60 });
+      expect(fetch).toHaveBeenCalledOnce();
+    });
+
+    it("wipes the browser's count on a pass and leaves the account's alone", async () => {
+      const fetch = answering(null, null);
+      expect(await passedLogin(db, known)).toEqual({ ok: true });
+      const urls = [call(fetch, 0), call(fetch, 1)].filter((c) => c.init.method === "DELETE").map((c) => c.url);
+      expect(urls).toEqual([`https://example.supabase.co/rest/v1/auth_attempts?bucket=eq.login%3Adevice%3A${device}`]);
+    });
+  });
+
   it("refunds one bucket on its own", async () => {
     const fetch = answering(null);
     expect(await refundAttempt(db, "two-step:u1")).toEqual({ ok: true });
     expect(call(fetch).body).toEqual({ p_bucket: "two-step:u1" });
+  });
+});
+
+describe("device cookies", () => {
+  const secret = "test-secret-of-at-least-32-chars!";
+
+  it("seals a fresh random id for the account each time", () => {
+    const first = deviceToken(secret, "sam@example.com");
+    const second = deviceToken(secret, "sam@example.com");
+    expect(first).toMatch(/^[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{43}$/);
+    expect(second).not.toBe(first);
+  });
+
+  it("makes none with a short secret, and trusts none either", () => {
+    expect(deviceToken("short", "sam@example.com")).toBeNull();
+    const token = deviceToken(secret, "sam@example.com") ?? "";
+    expect(trustedDevice("short", "sam@example.com", token)).toBeNull();
+  });
+
+  it("trusts a cookie only for the account and the secret it was sealed with", () => {
+    const token = deviceToken(secret, "Sam@Example.com") ?? "";
+    const [id, mark] = token.split(".");
+    expect(trustedDevice(secret, "sam@example.com ", token)).toBe(id);
+    expect(trustedDevice(secret, "lee@example.com", token)).toBeNull();
+    expect(trustedDevice(`${secret}x`, "sam@example.com", token)).toBeNull();
+    const tampered = `${mark?.slice(0, -1)}${mark?.endsWith("A") ? "B" : "A"}`;
+    expect(trustedDevice(secret, "sam@example.com", `${id}.${tampered}`)).toBeNull();
+    expect(trustedDevice(secret, "sam@example.com", `AAAAAAAAAAAAAAAAAAAAAA.${mark}`)).toBeNull();
+    expect(trustedDevice(secret, "sam@example.com", "not a cookie")).toBeNull();
+    expect(trustedDevice(secret, "sam@example.com", undefined)).toBeNull();
+  });
+
+  it("keeps the cookie out of scripts and off plain http", () => {
+    expect(LOGIN_DEVICE_COOKIE).toMatchObject({ name: "login_device", httpOnly: true, secure: true, sameSite: "lax" });
   });
 });
 
@@ -234,9 +300,10 @@ describe("addresses and buckets", () => {
   });
 
   it("keeps the email box out of the address's bucket", () => {
-    const [ip, email] = loginBuckets("ip:203.0.113.7", "198.51.100.1");
+    const [ip, email] = loginBuckets({ email: "ip:203.0.113.7", ip: "198.51.100.1" });
     expect(ip).toBe("login:ip:198.51.100.1");
     expect(email).toBe("login:email:ip:203.0.113.7");
+    expect(loginBuckets({ email: "device:x", ip: "198.51.100.1" })[1]).toBe("login:email:device:x");
   });
 
   it("caps an ordinary door", () => {
