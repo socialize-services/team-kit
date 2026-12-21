@@ -285,8 +285,8 @@ describe("addresses and buckets", () => {
     expect(callerIp(new Headers({ "x-forwarded-for": "203.0.113.7, 10.0.0.1" }))).toBe("203.0.113.7");
     expect(callerIp(new Headers({ "x-real-ip": "203.0.113.8" }))).toBe("203.0.113.8");
     expect(callerIp(new Headers())).toBe("unknown");
-    const behindProxy = new Headers({ "x-vercel-forwarded-for": "203.0.113.9", "x-forwarded-for": "198.51.100.1" });
-    expect(callerIp(behindProxy)).toBe("203.0.113.9");
+    const spoofed = new Headers({ "x-vercel-forwarded-for": "203.0.113.9", "x-forwarded-for": "198.51.100.1" });
+    expect(callerIp(spoofed)).toBe("198.51.100.1");
   });
 
   it("counts IPv6 by its /64 and IPv4 whole", () => {

@@ -197,9 +197,9 @@ a secret key (`sb_secret_…`, sent on the `apikey` header alone); a legacy
   `firstInStretch(config, bucket, seconds)` (true once a stretch),
   `clearAttempts(config, bucket | buckets)`, `pruneAttempts(config, hours = 48)`
   (never under 24), `cap(tries, minutes)`.
-- `callerIp(headers)` (Vercel's own `x-vercel-forwarded-for` first, since a
-  proxy in front of Vercel can rewrite `x-forwarded-for`; then
-  `x-forwarded-for`, then `x-real-ip`),
+- `callerIp(headers)` (Vercel's `x-forwarded-for`, which Vercel overwrites;
+  `x-vercel-forwarded-for` is never read, since a caller can send it when
+  the app runs off Vercel),
   `addressKey(ip)` (IPv4 whole, IPv6 by its /64, `::ffff:` mapped to IPv4),
   `loginBuckets(attempt)` (`login:ip:…`, then `login:email:…` or
   `login:device:…`), `waitLabel(seconds)`, `WINDOW_MINUTES` (60). Types
@@ -233,8 +233,8 @@ a secret key (`sb_secret_…`, sent on the `apikey` header alone); a legacy
 is passed in.
 - `verifyHuman({ secret, token, action?, hostname?, ip?, timeoutMs?,
   failClosed?, fetch? })` asks siteverify with an `idempotency_key`, retries
-  once with the same key when the call fails or Cloudflare answers
-  `internal-error`, and checks `action` and `hostname` when given. It answers
+  once with the same key when the call fails, answers with an HTTP error or
+  without a yes or no, or Cloudflare answers `internal-error`, and checks `action` and `hostname` when given. It answers
   `{ ok, reason, codes }`: `passed`, `refused`, `no-token` (missing, empty or
   over 2048 characters), `wrong-action` and `wrong-host` are closed;
   `no-secret`, `unreachable` and `our-key` are open unless `failClosed`, so
@@ -242,7 +242,8 @@ is passed in.
   reports the reason to its error tracker.
 - `makeHumanPass(secret, ip, now?, seconds?)` seals a pass after a good
   check (expiry and the caller's `addressKey`, HMAC-SHA256; null when the
-  secret is under 32 characters); `isHumanPass(secret, value, ip, now?)`
+  secret is under 32 characters, or the address is unknown, so one pass
+  never covers every unknown caller); `isHumanPass(secret, value, ip, now?)`
   checks it. `HUMAN_PASS_SECONDS` (two hours), `TOKEN_MAX_LENGTH`,
   `SITEVERIFY_URL`. Types `HumanCheck`, `HumanReason`, `HumanVerdict`.
 

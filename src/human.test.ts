@@ -112,6 +112,20 @@ describe("verifyHuman", () => {
     expect((await verifyHuman({ secret: SECRET, token: "t", fetch })).reason).toBe("unreachable");
     expect(fetch).toHaveBeenCalledTimes(2);
   });
+
+  it("treats a JSON error from a gateway as no answer, and retries it", async () => {
+    const gateway = () => new Response(JSON.stringify({ error: "Service Unavailable" }), { status: 503 });
+    const fetch = vi.fn().mockResolvedValueOnce(gateway()).mockResolvedValueOnce(gateway());
+    expect(await verifyHuman({ secret: SECRET, token: "t", fetch })).toEqual({ ok: true, reason: "unreachable", codes: [] });
+    expect(fetch).toHaveBeenCalledTimes(2);
+    const recovers = vi.fn().mockResolvedValueOnce(gateway()).mockResolvedValueOnce(Response.json(good));
+    expect((await verifyHuman({ secret: SECRET, token: "t", fetch: recovers })).reason).toBe("passed");
+  });
+
+  it("treats an OK reply without a yes or no as no answer", async () => {
+    const fetch = answering({ hello: "world" }, { success: "true" });
+    expect((await verifyHuman({ secret: SECRET, token: "t", failClosed: true, fetch })).reason).toBe("unreachable");
+  });
 });
 
 describe("human pass", () => {
@@ -145,6 +159,15 @@ describe("human pass", () => {
     expect(makeHumanPass("short", "203.0.113.7", now)).toBeNull();
     expect(makeHumanPass(PASS_SECRET, "203.0.113.7", now, 0)).toBeNull();
     expect(isHumanPass("short", "1.x", "203.0.113.7", now)).toBe(false);
+  });
+
+  it("makes and honours no pass for an unknown address", () => {
+    for (const ip of ["unknown", "", "  "]) expect(makeHumanPass(PASS_SECRET, ip, now)).toBeNull();
+    const expires = String(Math.floor(now / 1000) + 60);
+    const forged = `${expires}.${"A".repeat(43)}`;
+    expect(isHumanPass(PASS_SECRET, forged, "unknown", now)).toBe(false);
+    const real = makeHumanPass(PASS_SECRET, "203.0.113.7", now)!;
+    expect(isHumanPass(PASS_SECRET, real, "unknown", now)).toBe(false);
   });
 
   it("takes its own length", () => {

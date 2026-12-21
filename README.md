@@ -705,7 +705,8 @@ if (!human.ok) return { error: "Please confirm you are human." };
 
 A chat should not show a widget on every message. After one good check, hand
 the browser a pass, sealed with a secret of the app's own (32 characters or
-more) and bound to the caller's address (an IPv6 caller by its /64):
+more) and bound to the caller's address (an IPv6 caller by its /64; an
+unknown address gets no pass, so the check runs every time):
 
 ```ts
 const secret = process.env.HUMAN_PASS_SECRET!;

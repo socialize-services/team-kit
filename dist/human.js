@@ -90,8 +90,14 @@ async function ask(send, body, timeoutMs) {
             cache: "no-store",
             signal: AbortSignal.timeout(timeoutMs),
         });
+        // A gateway error with a JSON body is no answer: only an OK reply that
+        // says yes or no counts, so anything else is retried, then unreachable.
+        if (!response.ok)
+            return null;
         const parsed = await response.json();
-        return parsed && typeof parsed === "object" ? parsed : null;
+        if (!parsed || typeof parsed !== "object")
+            return null;
+        return typeof parsed.success === "boolean" ? parsed : null;
     }
     catch {
         return null;
@@ -103,6 +109,12 @@ function codesOf(answer) {
 }
 const SECRET_LENGTH = 32;
 const PASS = /^(\d{1,12})\.([A-Za-z0-9_-]{43})$/;
+function knownAddress(ip) {
+    if (typeof ip !== "string")
+        return false;
+    const trimmed = ip.trim();
+    return trimmed !== "" && trimmed !== "unknown";
+}
 function passSeal(secret, expires, ip) {
     return createHmac("sha256", secret).update(`human-pass\n${expires}\n${addressKey(ip)}`).digest("base64url");
 }
@@ -110,10 +122,13 @@ function passSeal(secret, expires, ip) {
  * A human pass for the caller who just passed `verifyHuman`: when it ends
  * and a seal over that time and the caller's address (an IPv6 caller by its
  * /64), made with a secret of the app's own (32 characters or more). Null
- * when the secret is shorter: set no cookie, check each time.
+ * when the secret is shorter: set no cookie, check each time. Null too when
+ * the address is unknown, so one pass never covers every unknown caller.
  */
 export function makeHumanPass(secret, ip, now = Date.now(), seconds = HUMAN_PASS_SECONDS) {
     if (typeof secret !== "string" || secret.length < SECRET_LENGTH)
+        return null;
+    if (!knownAddress(ip))
         return null;
     if (!Number.isFinite(seconds) || seconds <= 0)
         return null;
@@ -123,6 +138,8 @@ export function makeHumanPass(secret, ip, now = Date.now(), seconds = HUMAN_PASS
 /** Whether the cookie is a pass this secret sealed, for this address, still in date. */
 export function isHumanPass(secret, value, ip, now = Date.now()) {
     if (typeof secret !== "string" || secret.length < SECRET_LENGTH || typeof value !== "string")
+        return false;
+    if (!knownAddress(ip))
         return false;
     const match = PASS.exec(value.trim());
     if (!match?.[1] || !match[2])

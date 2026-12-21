@@ -61,7 +61,8 @@ export declare function verifyHuman(check: HumanCheck): Promise<HumanVerdict>;
  * A human pass for the caller who just passed `verifyHuman`: when it ends
  * and a seal over that time and the caller's address (an IPv6 caller by its
  * /64), made with a secret of the app's own (32 characters or more). Null
- * when the secret is shorter: set no cookie, check each time.
+ * when the secret is shorter: set no cookie, check each time. Null too when
+ * the address is unknown, so one pass never covers every unknown caller.
  */
 export declare function makeHumanPass(secret: string, ip: string, now?: number, seconds?: number): string | null;
 /** Whether the cookie is a pass this secret sealed, for this address, still in date. */
