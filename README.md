@@ -676,6 +676,48 @@ from Vercel's `x-vercel-ip-country` and `x-vercel-ip-city` headers; off Vercel
 there is no country and only the device is watched. The alert goes to the
 team's room by default (`to: "client"` sends it to the client's own group).
 
+## Checking for a human (v3.3.0)
+
+**`/human`** asks Cloudflare Turnstile, on the server, whether a form was sent
+by a person. The browser renders the widget with the form's `action` and
+hands its token in; `verifyHuman` checks the token, the action and the site,
+and retries once (with the same idempotency key) when Cloudflare is slow or
+answers `internal-error`. When Cloudflare cannot be reached or refuses our own
+key, the answer is open, so a real booking is not lost; `reason` says why, for
+the error tracker. Pass `failClosed: true` where a bot costs more than a lost
+form.
+
+```ts
+import { callerIp } from "@socialize/team-kit/limit";
+import { HUMAN_PASS_SECONDS, isHumanPass, makeHumanPass, verifyHuman } from "@socialize/team-kit/human";
+
+const ip = callerIp(await headers());
+const human = await verifyHuman({
+  secret: process.env.TURNSTILE_SECRET_KEY,
+  token: form.get("human"),
+  action: "booking",
+  hostname: ["example.com", "www.example.com"],
+  ip,
+});
+if (human.reason !== "passed") Sentry.captureMessage(`turnstile ${human.reason}`);
+if (!human.ok) return { error: "Please confirm you are human." };
+```
+
+A chat should not show a widget on every message. After one good check, hand
+the browser a pass, sealed with a secret of the app's own (32 characters or
+more) and bound to the caller's address (an IPv6 caller by its /64; an
+unknown address gets no pass, so the check runs every time):
+
+```ts
+const secret = process.env.HUMAN_PASS_SECRET!;
+if (!isHumanPass(secret, jar.get("human_pass")?.value, ip)) {
+  const human = await verifyHuman({ secret: process.env.TURNSTILE_SECRET_KEY, token: body.human, action: "chat", ip });
+  if (!human.ok) return Response.json({ error: "human" }, { status: 403 });
+  const pass = makeHumanPass(secret, ip);
+  if (pass) jar.set("human_pass", pass, { httpOnly: true, secure: true, sameSite: "lax", maxAge: HUMAN_PASS_SECONDS });
+}
+```
+
 ## Keeping keys out of Sentry
 
 Some addresses are keys: a client's paper, a customer's tracker, an invite

@@ -45,3 +45,5 @@ export * as tap from "./tap.js";
 export * as limit from "./limit.js";
 /** A staff sign-in from a new device or country, told to the team (server only; `sql/sign-in.sql`). */
 export * as signin from "./signin.js";
+/** Is a person behind this form: Cloudflare Turnstile checked on the server, and a sealed pass (server only). */
+export * as human from "./human.js";

@@ -47,6 +47,8 @@ export * as tap from "./tap.js";
 export * as limit from "./limit.js";
 /** A staff sign-in from a new device or country, told to the team (server only; `sql/sign-in.sql`). */
 export * as signin from "./signin.js";
+/** Is a person behind this form: Cloudflare Turnstile checked on the server, and a sealed pass (server only). */
+export * as human from "./human.js";
 
 export type { WhatsAppConfig, SendResult, TemplateMessage } from "./whatsapp.js";
 export type { TelegramConfig, Post, TelegramResult } from "./telegram.js";
@@ -76,3 +78,4 @@ export type { MailConfig, MailEvent, MailFate, Fate, FatesResult } from "./mail.
 export type { TapConfig, TapCharge, TapRefund, TapResult, TapPost, SavedCard, Payer, Reference } from "./tap.js";
 export type { DbConfig, LoginTry, Step, Verdict, TakeOptions, TrustedDevice } from "./limit.js";
 export type { Seen, Sighting, SignInAlert, WatchInput } from "./signin.js";
+export type { HumanCheck, HumanReason, HumanVerdict } from "./human.js";
