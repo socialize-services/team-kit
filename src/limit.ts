@@ -193,13 +193,15 @@ export function cap(tries: number, minutes: number): TakeOptions {
 }
 
 /**
- * The address a request came from. On Vercel `x-forwarded-for` is the
- * caller's own address: Vercel's request headers page says it overwrites the
- * header and forwards no outside address, to stop spoofing. Behind another
- * proxy it is whatever that proxy sent.
+ * The address a request came from. On Vercel `x-vercel-forwarded-for` and
+ * `x-forwarded-for` both hold the caller's own address: Vercel's request
+ * headers page says it overwrites them to stop spoofing, and that only
+ * `x-forwarded-for` can be rewritten by a proxy put in front of Vercel, so
+ * Vercel's own header is read first. Off Vercel it is whatever the proxy sent.
  */
 export function callerIp(headers: Pick<Headers, "get">): string {
-  return headers.get("x-forwarded-for")?.split(",")[0]?.trim() || headers.get("x-real-ip")?.trim() || "unknown";
+  const first = (name: string) => headers.get(name)?.split(",")[0]?.trim();
+  return first("x-vercel-forwarded-for") || first("x-forwarded-for") || headers.get("x-real-ip")?.trim() || "unknown";
 }
 
 /**

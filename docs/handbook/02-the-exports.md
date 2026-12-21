@@ -8,8 +8,8 @@ twin.
 The root import (`@socialize/team-kit`) re-exports every module below as a
 namespace (`whatsapp`, `telegram`, `phone`, `money`, `cron`, `sentry`,
 `changelog`, `notify`, `press`, `ask`, `ai`, `brain`, `reviews`, `scrub`,
-`search`, `mail`, `hiring`, `countries`, `source`, `tap`, `limit`, `signin`)
-plus the main config and result types. Three files are internal and have no
+`search`, `mail`, `hiring`, `countries`, `source`, `tap`, `limit`, `signin`,
+`human`) plus the main config and result types. Three files are internal and have no
 subpath: `hq` (the shared HQ caller, chapter 03), `signed` (the signature
 check behind `press` and `ask`) and `rest` (the app's own Supabase over its
 REST door, behind `limit` and `signin`).
@@ -197,7 +197,9 @@ a secret key (`sb_secret_…`, sent on the `apikey` header alone); a legacy
   `firstInStretch(config, bucket, seconds)` (true once a stretch),
   `clearAttempts(config, bucket | buckets)`, `pruneAttempts(config, hours = 48)`
   (never under 24), `cap(tries, minutes)`.
-- `callerIp(headers)` (Vercel's `x-forwarded-for`, which Vercel overwrites),
+- `callerIp(headers)` (Vercel's own `x-vercel-forwarded-for` first, since a
+  proxy in front of Vercel can rewrite `x-forwarded-for`; then
+  `x-forwarded-for`, then `x-real-ip`),
   `addressKey(ip)` (IPv4 whole, IPv6 by its /64, `::ffff:` mapped to IPv4),
   `loginBuckets(attempt)` (`login:ip:…`, then `login:email:…` or
   `login:device:…`), `waitLabel(seconds)`, `WINDOW_MINUTES` (60). Types
@@ -226,6 +228,23 @@ a secret key (`sb_secret_…`, sent on the `apikey` header alone); a legacy
   `deviceOf(agent)` ("Windows · Edge"), `placeOf(seen)` ("Doha, QA"),
   `DEVICE_COOKIE` (`device_id`, 400 days, http-only, secure, lax),
   `newDeviceId()`. Types `Seen`, `Sighting`, `SignInAlert`, `WatchInput`.
+
+**`/human`** (Cloudflare Turnstile on the server). Never throws; the secret
+is passed in.
+- `verifyHuman({ secret, token, action?, hostname?, ip?, timeoutMs?,
+  failClosed?, fetch? })` asks siteverify with an `idempotency_key`, retries
+  once with the same key when the call fails or Cloudflare answers
+  `internal-error`, and checks `action` and `hostname` when given. It answers
+  `{ ok, reason, codes }`: `passed`, `refused`, `no-token` (missing, empty or
+  over 2048 characters), `wrong-action` and `wrong-host` are closed;
+  `no-secret`, `unreachable` and `our-key` are open unless `failClosed`, so
+  a person is not turned away when Cloudflare or our key fails. The app
+  reports the reason to its error tracker.
+- `makeHumanPass(secret, ip, now?, seconds?)` seals a pass after a good
+  check (expiry and the caller's `addressKey`, HMAC-SHA256; null when the
+  secret is under 32 characters); `isHumanPass(secret, value, ip, now?)`
+  checks it. `HUMAN_PASS_SECONDS` (two hours), `TOKEN_MAX_LENGTH`,
+  `SITEVERIFY_URL`. Types `HumanCheck`, `HumanReason`, `HumanVerdict`.
 
 ## Watching and scrubbing
 
